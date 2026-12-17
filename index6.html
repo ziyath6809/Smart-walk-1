@@ -1,0 +1,3624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Smart Walk -- Baby Shoe Wholesale</title>
+  <meta name="claude:search" content="Smart Walk is a mobile order and payment manager for a baby shoe wholesale business. Add shops, designs and colors, create orders, record payments, view monthly summaries and share bills by WhatsApp. Similar to a wholesale order book or shop ledger app.">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #0f766e;
+      --teal-dark: #115e59;
+      --bg: #f1f5f9;
+      --ink: #0f172a;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--ink);
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+      margin: 0;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 4-item horizontal sliding carousels */
+    .carousel-4 {
+      display: flex;
+      gap: 0.5rem;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      align-items: stretch;
+    }
+
+    .carousel-item-4 {
+      flex: 0 0 calc(25% - 0.375rem);
+      min-width: calc(25% - 0.375rem);
+      scroll-snap-align: start;
+    }
+
+    /* Selected Shop chip expands dynamically to reveal FULL shop name without truncation + checkmark */
+    .shop-chip-selected {
+      flex: 0 0 auto;
+      min-width: calc(48% - 0.25rem);
+      max-width: 88%;
+      scroll-snap-align: start;
+    }
+
+    /* Clean numeric inputs without browser spinners */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="pb-24 bg-slate-100 text-slate-900">
+
+  <!-- ==================== LOGIN OVERLAY ==================== -->
+  <div id="loginOverlay" class="fixed inset-0 z-50 overflow-y-auto" style="background:linear-gradient(160deg,#0f766e 0%,#115e59 45%,#f1f5f9 45%);">
+    <div class="min-h-full flex flex-col items-center justify-center p-5">
+      <div class="text-center mb-5">
+        <div class="mx-auto w-16 h-16 rounded-2xl bg-white shadow-lg flex items-center justify-center text-3xl">👟</div>
+        <h2 class="mt-3 text-2xl font-black text-white tracking-tight">Smart Walk</h2>
+        <p class="text-xs font-semibold text-teal-100">Baby Shoe Wholesale</p>
+      </div>
+
+      <p id="loginSplash" class="text-sm font-bold text-teal-100 mt-2">Loading...</p>
+      <div id="loginCard" class="hidden w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl p-5">
+        <h3 class="text-lg font-black text-slate-900">Welcome</h3>
+        <p class="text-xs font-semibold text-slate-500 mb-4">Sign in to back up your data safely in the cloud.</p>
+
+        <div id="googleBtnWrap" class="flex justify-center min-h-[44px]"></div>
+
+        <div class="flex items-center gap-3 my-4">
+          <div class="flex-1 h-px bg-slate-200"></div>
+          <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wide">or use email</span>
+          <div class="flex-1 h-px bg-slate-200"></div>
+        </div>
+
+        <label class="block text-[11px] font-extrabold text-slate-600 mb-1" for="loginEmail">Email</label>
+        <input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com"
+          class="w-full mb-3 px-3 py-3 rounded-xl border-2 border-slate-200 text-sm font-semibold outline-none focus:border-teal-700" />
+
+        <label class="block text-[11px] font-extrabold text-slate-600 mb-1" for="loginPass">Password</label>
+        <div class="relative mb-2">
+          <input id="loginPass" type="password" autocomplete="current-password" placeholder="At least 6 characters"
+            class="w-full pl-3 pr-12 py-3 rounded-xl border-2 border-slate-200 text-sm font-semibold outline-none focus:border-teal-700" />
+          <button type="button" id="passToggle" onclick="togglePass()" aria-label="Show password"
+            class="absolute right-1 top-1/2 -translate-y-1/2 px-3 py-2 text-xs font-extrabold text-teal-700">Show</button>
+        </div>
+
+        <div class="flex justify-end mb-2">
+          <button type="button" onclick="doReset()" class="text-[11px] font-extrabold text-teal-700">Forgot password?</button>
+        </div>
+
+        <div id="loginErr" class="text-xs font-bold text-red-600 min-h-[16px] mb-2"></div>
+
+        <button type="button" id="loginBtn" onclick="doLogin()"
+          class="w-full py-3 rounded-xl bg-teal-700 text-white font-extrabold text-sm active:scale-95 transition">Sign in</button>
+        <p class="text-center text-xs font-semibold text-slate-500 mt-3">
+          New here?
+          <button type="button" onclick="doSignup()" class="font-extrabold text-teal-700">Create account</button>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STICKY HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-2xs">
+    <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div>
+        <h1 class="text-lg font-black tracking-tight text-slate-900 leading-tight">Smart Walk</h1>
+        <p class="text-[11px] font-semibold text-slate-500">Baby Shoe Wholesale • Colombo</p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="headerFolderPill" onclick="handleHeaderFolderClick()"
+          class="hidden text-[10px] font-extrabold px-2.5 py-1 rounded-full border transition active:scale-95">
+          Folder
+        </button>
+        <button type="button" id="cloudPill" onclick="backupNow()"
+          class="text-[10px] font-extrabold px-2.5 py-1 rounded-full border border-slate-200 bg-white text-slate-600 transition active:scale-95">☁ --</button>
+        <button type="button" id="logoutBtn" onclick="doLogout()"
+          class="hidden text-[10px] font-extrabold px-2.5 py-1 rounded-full border border-slate-200 bg-white text-slate-600 transition active:scale-95">Logout</button>
+        <span id="monthBadge" class="text-xs font-extrabold px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+          Dec 2026
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="max-w-lg mx-auto px-3.5 pt-3.5 space-y-3">
+
+    <!-- Auto Month-End Archive Notification Banner -->
+    <div id="autoArchiveBanner" class="hidden rounded-2xl bg-teal-50 border border-teal-300 p-3.5 flex items-center justify-between gap-2 shadow-2xs">
+      <div class="min-w-0">
+        <div class="text-xs font-extrabold text-teal-950">Month-End Done Orders Archived</div>
+        <div id="autoArchiveBannerText" class="text-[11px] font-semibold text-teal-800 leading-snug mt-0.5">
+          Saved to Monthly Summary PDF & cleared from active orders.
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" id="autoArchiveRedownloadBtn"
+          class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs active:scale-95 transition">
+          PDF ↓
+        </button>
+        <button type="button" onclick="dismissAutoArchiveBanner()"
+          class="px-2.5 py-2 rounded-xl bg-white border border-teal-200 text-teal-800 font-extrabold text-xs">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 1: NEW ORDER (CLEAN & UNCLUTTERED) ==================== -->
+    <section id="tab-order" class="space-y-3">
+
+      <!-- 1. Shop Carousel (Unselected = 4-up compact; Selected = Full Name + ✓ badge) -->
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-2xs">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">1. Shop (Swipe →)</span>
+          <button type="button" onclick="openQuickAddModal('shop')"
+            class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 active:scale-95 transition">
+            + Add Shop
+          </button>
+        </div>
+        <div id="shopCarousel" class="carousel-4 no-scrollbar pb-1"></div>
+      </div>
+
+      <!-- 2. Design & Color Carousels (with + Add and Delete options) + Order Builder -->
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-2xs space-y-3.5">
+
+        <!-- Design Carousel -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">2. Design (Swipe →)</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="openManageCatalogModal('design')"
+                class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 active:scale-95 transition">
+                Delete
+              </button>
+              <button type="button" onclick="openQuickAddModal('design')"
+                class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 active:scale-95 transition">
+                + Add
+              </button>
+            </div>
+          </div>
+          <div id="designCarousel" class="carousel-4 no-scrollbar pb-1"></div>
+        </div>
+
+        <!-- Color Carousel -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">3. Color (Swipe →)</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="openManageCatalogModal('color')"
+                class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 active:scale-95 transition">
+                Delete
+              </button>
+              <button type="button" onclick="openQuickAddModal('color')"
+                class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 active:scale-95 transition">
+                + Add
+              </button>
+            </div>
+          </div>
+          <div id="colorCarousel" class="carousel-4 no-scrollbar pb-1"></div>
+        </div>
+
+        <!-- Pairs, Unit Price & Line Total -->
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <div>
+            <label for="pairsInput" class="block text-[11px] font-bold text-slate-500 mb-1">Pairs</label>
+            <input type="text" id="pairsInput" value="12" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+              oninput="sanitizePairsInput(this)"
+              class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-2.5 py-2.5 text-sm font-extrabold text-slate-900 bg-white" />
+          </div>
+          <div>
+            <label for="priceInput" class="block text-[11px] font-bold text-slate-500 mb-1">Unit Price (LKR)</label>
+            <input type="text" id="priceInput" value="450" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+              oninput="sanitizePriceInput(this)"
+              class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-2.5 py-2.5 text-sm font-extrabold text-slate-900 bg-white" />
+          </div>
+          <div>
+            <label for="lineTotalPreview" class="block text-[11px] font-bold text-slate-500 mb-1">Line Total</label>
+            <input type="text" id="lineTotalPreview" readonly value="5,400"
+              class="w-full rounded-xl border-2 border-slate-200 px-2.5 py-2.5 text-sm font-extrabold text-slate-700 bg-slate-50 focus:outline-none" />
+          </div>
+        </div>
+
+        <button type="button" onclick="addItemToDraft()"
+          class="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-extrabold text-xs tracking-wide active:scale-[0.99] transition">
+          + ADD ITEM TO ORDER
+        </button>
+
+        <!-- Itemized Draft List -->
+        <div id="draftList" class="border-t border-dashed border-slate-200 pt-2.5 space-y-1.5"></div>
+
+        <!-- Grand Total Bar -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-sm font-extrabold text-slate-900">
+          <span>Pairs: <span id="draftPairs">0</span></span>
+          <span>Grand Total: LKR <span id="draftBill">0</span></span>
+        </div>
+
+        <!-- Order Date & Paid Now (Strict Numeric Cap) -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="orderDateInput" class="block text-[11px] font-bold text-slate-500 mb-1">Order Date</label>
+            <input type="date" id="orderDateInput"
+              class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2.5 text-sm font-extrabold text-slate-900 bg-white" />
+          </div>
+          <div>
+            <label for="paidInput" class="block text-[11px] font-bold text-slate-500 mb-1">Paid Now (LKR)</label>
+            <input type="text" id="paidInput" value="0" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+              oninput="sanitizePaidNowInput(this)"
+              class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2.5 text-sm font-extrabold text-slate-900 bg-white" />
+          </div>
+        </div>
+
+        <div class="text-[11px] font-semibold text-slate-500 flex items-center justify-between px-1">
+          <span>Auto-Status:</span>
+          <span id="autoStatusPreview" class="font-extrabold text-amber-700">Pending (Full payment sets Done)</span>
+        </div>
+
+        <button type="button" onclick="saveFullOrder()"
+          class="w-full py-3.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm tracking-wide shadow-xs active:scale-[0.99] transition">
+          SAVE ORDER
+        </button>
+
+        <!-- Post-Save Instant Invoice PDF Banner -->
+        <div id="lastSavedOrderBanner" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-emerald-900">Order Saved!</div>
+            <div id="lastSavedOrderMeta" class="text-[11px] font-semibold text-emerald-700 truncate">Invoice ready</div>
+          </div>
+          <button type="button" onclick="downloadLastSavedOrderPdf()"
+            class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shrink-0 active:scale-95 transition">
+            Save Invoice PDF ↓
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ORDERS (STATUS WORKFLOW + ON THE WAY WHATSAPP) ==================== -->
+    <section id="tab-orders" class="hidden space-y-3">
+      <!-- Search Bar -->
+      <div class="bg-white rounded-2xl p-2.5 border border-slate-200 shadow-2xs">
+        <input type="text" id="orderSearchInput" oninput="renderOrders()"
+          placeholder="Search shop name or shoe design..."
+          class="w-full rounded-xl border border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2 text-xs font-bold text-slate-900 bg-slate-50" />
+      </div>
+
+      <!-- Status Filter Pills -->
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button type="button" data-status-filter="all" onclick="setOrderStatusFilter('all', this)"
+          class="ord-filter-btn px-3.5 py-2 rounded-full text-xs font-extrabold border border-slate-900 bg-slate-900 text-white shrink-0">
+          All
+        </button>
+        <button type="button" data-status-filter="Pending" onclick="setOrderStatusFilter('Pending', this)"
+          class="ord-filter-btn px-3.5 py-2 rounded-full text-xs font-bold border border-slate-200 bg-white text-slate-700 shrink-0">
+          Pending
+        </button>
+        <button type="button" data-status-filter="On the Way" onclick="setOrderStatusFilter('On the Way', this)"
+          class="ord-filter-btn px-3.5 py-2 rounded-full text-xs font-bold border border-slate-200 bg-white text-slate-700 shrink-0">
+          On the Way
+        </button>
+        <button type="button" data-status-filter="Done" onclick="setOrderStatusFilter('Done', this)"
+          class="ord-filter-btn px-3.5 py-2 rounded-full text-xs font-bold border border-slate-200 bg-white text-slate-700 shrink-0">
+          Done
+        </button>
+        <button type="button" data-status-filter="Cancel" onclick="setOrderStatusFilter('Cancel', this)"
+          class="ord-filter-btn px-3.5 py-2 rounded-full text-xs font-bold border border-slate-200 bg-white text-slate-700 shrink-0">
+          Cancel
+        </button>
+      </div>
+
+      <div id="ordersContainer" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== TAB 3: SHOPS LEDGER, PAYMENT HISTORY & PDF EXPORT ==================== -->
+    <section id="tab-shops" class="hidden space-y-3">
+      <!-- Top Shops Summary & All Shops PDF Export Card -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-black text-slate-900">Shops Ledger & Payments</h2>
+            <p class="text-[11px] font-semibold text-slate-500">Tap any shop to record installments & edit dates</p>
+          </div>
+          <button type="button" onclick="exportAllShopsSummaryPdf()"
+            class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs shrink-0 active:scale-95 transition">
+            All Shops PDF ↓
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Collected</div>
+            <div id="shopsTotalPaidKpi" class="text-base font-black text-emerald-700 mt-0.5">LKR 0</div>
+          </div>
+          <div class="rounded-xl bg-amber-50/80 border border-amber-200 p-3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Total Pending Balance</div>
+            <div id="shopsTotalPendingKpi" class="text-base font-black text-amber-800 mt-0.5">LKR 0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shops List or Expanded Single Shop Ledger -->
+      <div id="shopsLedgerContainer" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== TAB 4: SUMMARY, FOLDER SETUP & ARCHIVE ==================== -->
+    <section id="tab-summary" class="hidden space-y-3">
+
+      <!-- 1. Smart Walk Folder Storage Card -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Smart Walk Folder Storage</h2>
+            <p id="folderStatusText" class="text-xs font-bold text-slate-800 mt-1">
+              Not linked -- PDFs save to browser Downloads
+            </p>
+            <p class="text-[11px] text-slate-500 mt-1 leading-snug">
+              Select your <span class="font-bold text-slate-700">Smart Walk</span> folder once. PDFs auto-organize into:
+              <span class="block font-semibold text-slate-700 mt-0.5">• [Shop Name] / Order Invoices</span>
+              <span class="block font-semibold text-slate-700">• Shop Name Summary / Shop Ledger PDFs</span>
+              <span class="block font-semibold text-slate-700">• Monthly Summary / Monthly & Auto-Done Reports</span>
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5 shrink-0">
+            <button type="button" onclick="chooseRootSmartWalkFolder()"
+              class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs active:scale-95 transition">
+              Choose Folder
+            </button>
+            <button type="button" id="reconnectFolderBtn" onclick="reconnectRootFolderPermission()"
+              class="hidden px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-[11px]">
+              Reconnect
+            </button>
+            <button type="button" id="clearFolderBtn" onclick="unlinkRootSmartWalkFolder()"
+              class="hidden px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px]">
+              Unlink
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Monthly Summary Report Generator -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Monthly Summary</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <select id="archiveMonthSelect" onchange="renderSummary()"
+              class="rounded-xl border-2 border-slate-200 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-900 focus:border-teal-700 focus:outline-none">
+            </select>
+            <button type="button" onclick="downloadMonthlyPdf()"
+              class="rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs px-3 py-2 active:scale-95 transition">
+              Monthly PDF ↓
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+            <div class="text-[11px] font-bold text-slate-500">Total Revenue</div>
+            <div id="stBill" class="text-base font-black text-slate-900 mt-1">LKR 0</div>
+          </div>
+          <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+            <div class="text-[11px] font-bold text-slate-500">Collected</div>
+            <div id="stPaid" class="text-base font-black text-emerald-700 mt-1">LKR 0</div>
+          </div>
+          <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+            <div class="text-[11px] font-bold text-slate-500">Pending Balance</div>
+            <div id="stBalance" class="text-base font-black text-amber-700 mt-1">LKR 0</div>
+          </div>
+          <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+            <div class="text-[11px] font-bold text-slate-500">Total Pairs / Orders</div>
+            <div id="stPairsOrders" class="text-base font-black text-slate-900 mt-1">0 / 0</div>
+          </div>
+        </div>
+
+        <!-- Month-End Done Orders Auto-Archive Control -->
+        <div class="border-t border-dashed border-slate-200 pt-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 block">Month-End Done Archive</span>
+              <span class="text-[10px] font-medium text-slate-500">Exports completed 'Done' orders to Monthly Summary PDF & clears them (Pending stay safe)</span>
+            </div>
+            <button type="button" onclick="openManualArchiveModal()"
+              class="rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-extrabold text-[11px] px-2.5 py-2 shrink-0 active:scale-95 transition">
+              Run Month-End Archive Now
+            </button>
+          </div>
+          <div id="pastDoneArchivesList" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- 3. Shop Summary Section (Per-Shop Breakdown & Direct PDF Export) -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Shop Summary</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">Per-shop orders, pending pairs, collected & balance</p>
+          </div>
+          <button type="button" onclick="exportAllShopsSummaryPdf()"
+            class="rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs px-3 py-2 shrink-0 active:scale-95 transition">
+            All Shops PDF ↓
+          </button>
+        </div>
+
+        <div id="summaryShopBreakdownList" class="space-y-2"></div>
+      </div>
+
+      <!-- 4. Shop Directory & WhatsApp Manager -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Shop Directory & WhatsApp</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">Add, edit, or delete shops & WhatsApp numbers</p>
+          </div>
+          <button type="button" onclick="openQuickAddModal('shop')"
+            class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 active:scale-95 transition">
+            + Add Shop
+          </button>
+        </div>
+
+        <div id="shopManagerList" class="space-y-2.5"></div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ==================== BOTTOM 4-TAB NAVIGATION ==================== -->
+  <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 shadow-xs">
+    <div class="max-w-lg mx-auto grid grid-cols-4">
+      <button type="button" data-tab="order" onclick="switchTab('order')"
+        class="nav-btn py-3 text-xs font-extrabold text-teal-700 border-t-2 border-teal-700">
+        New Order
+      </button>
+      <button type="button" data-tab="orders" onclick="switchTab('orders')"
+        class="nav-btn py-3 text-xs font-extrabold text-slate-500 border-t-2 border-transparent">
+        Orders
+      </button>
+      <button type="button" data-tab="shops" onclick="switchTab('shops')"
+        class="nav-btn py-3 text-xs font-extrabold text-slate-500 border-t-2 border-transparent">
+        Shops
+      </button>
+      <button type="button" data-tab="summary" onclick="switchTab('summary')"
+        class="nav-btn py-3 text-xs font-extrabold text-slate-500 border-t-2 border-transparent">
+        Summary
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODALS (ZERO NATIVE ALERT/CONFIRM/PROMPT) ==================== -->
+
+  <!-- Quick Add Shop / Design / Color Modal -->
+  <div id="quickAddModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="quickAddTitle" class="text-sm font-extrabold text-slate-900">Add New</h3>
+        <button type="button" onclick="closeQuickAddModal()"
+          class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-extrabold">✕</button>
+      </div>
+
+      <div>
+        <label id="quickAddNameLabel" for="quickAddNameInput" class="block text-[11px] font-bold text-slate-500 mb-1">Name</label>
+        <input type="text" id="quickAddNameInput" placeholder="Enter name..."
+          class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2.5 text-sm font-extrabold text-slate-900 bg-white" />
+      </div>
+
+      <div id="quickAddExtraWrap" class="hidden">
+        <label id="quickAddExtraLabel" for="quickAddExtraInput" class="block text-[11px] font-bold text-slate-500 mb-1">Extra</label>
+        <input type="text" id="quickAddExtraInput" inputmode="numeric" pattern="[0-9]*" placeholder=""
+          oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+          class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2.5 text-sm font-extrabold text-slate-900 bg-white" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeQuickAddModal()"
+          class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs">
+          Cancel
+        </button>
+        <button type="button" onclick="submitQuickAdd()"
+          class="py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs">
+          Add Now
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manage / Delete Designs or Colors Modal -->
+  <div id="manageCatalogModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between shrink-0">
+        <h3 id="manageCatalogTitle" class="text-sm font-extrabold text-slate-900">Delete Items</h3>
+        <button type="button" onclick="closeManageCatalogModal()"
+          class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-extrabold">✕</button>
+      </div>
+      <p class="text-[11px] text-slate-500 font-semibold shrink-0">Tap Delete next to any item you want to remove (at least 1 item must remain).</p>
+      <div id="manageCatalogList" class="space-y-2 overflow-y-auto pr-1"></div>
+      <button type="button" onclick="closeManageCatalogModal()"
+        class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-extrabold text-xs shrink-0">
+        Done
+      </button>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Design / Color Modal -->
+  <div id="confirmCatalogDeleteModal" class="fixed inset-0 z-50 bg-slate-900/60 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <h3 class="text-sm font-extrabold text-slate-900">Confirm Delete</h3>
+      <p id="confirmCatalogDeleteText" class="text-xs text-slate-600 font-medium leading-relaxed">
+        Remove this item?
+      </p>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeConfirmCatalogDelete()"
+          class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs">
+          Cancel
+        </button>
+        <button type="button" onclick="executeCatalogDelete()"
+          class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">
+          Yes, Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Record Payment Modal (Used from Orders Tab) -->
+  <div id="recordOrderPayModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">Record Payment</h3>
+          <p id="recPayShopLabel" class="text-xs font-bold text-teal-700">Shop</p>
+        </div>
+        <button type="button" onclick="closeRecordOrderPayModal()"
+          class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-extrabold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center">
+        <div>
+          <div class="text-[10px] font-bold text-slate-500 uppercase">Order Total</div>
+          <div id="recPayTotalLabel" class="text-sm font-extrabold text-slate-900">0</div>
+        </div>
+        <div>
+          <div class="text-[10px] font-bold text-slate-500 uppercase">Remaining Balance</div>
+          <div id="recPayBalLabel" class="text-sm font-extrabold text-amber-700">0</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="recPayDateInput" class="block text-[11px] font-bold text-slate-500 mb-1">Payment Date</label>
+          <input type="date" id="recPayDateInput"
+            class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-2.5 py-2.5 text-xs font-extrabold text-slate-900 bg-white" />
+        </div>
+        <div>
+          <label for="recPayAmountInput" class="block text-[11px] font-bold text-slate-500 mb-1">Amount (LKR)</label>
+          <input type="text" id="recPayAmountInput" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+            oninput="sanitizeRecPayAmount(this)"
+            class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-2.5 py-2.5 text-sm font-extrabold text-slate-900 bg-white" />
+        </div>
+      </div>
+
+      <div>
+        <label for="recPayNoteInput" class="block text-[11px] font-bold text-slate-500 mb-1">Note (Optional)</label>
+        <input type="text" id="recPayNoteInput" placeholder="e.g. Cash collected at shop"
+          class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2 text-xs font-bold text-slate-900 bg-white" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="fillFullRecPayAmount()"
+          class="py-2.5 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 font-extrabold text-xs">
+          Full Balance
+        </button>
+        <button type="button" onclick="submitOrderPayment()"
+          class="py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs">
+          Save Payment
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Installment Modal (Edit BOTH Date & Amount in Payment History) -->
+  <div id="editInstallmentModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">Edit Payment Entry</h3>
+          <p id="editInstOrderMeta" class="text-[11px] font-bold text-teal-700">Order</p>
+        </div>
+        <button type="button" onclick="closeEditInstallmentModal()"
+          class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-extrabold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="editInstDateInput" class="block text-[11px] font-bold text-slate-500 mb-1">Payment Date</label>
+          <input type="date" id="editInstDateInput"
+            class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-2.5 py-2.5 text-xs font-extrabold text-slate-900 bg-white" />
+        </div>
+        <div>
+          <label for="editInstAmountInput" class="block text-[11px] font-bold text-slate-500 mb-1">
+            Amount (Max <span id="editInstMaxLabel">0</span>)
+          </label>
+          <input type="text" id="editInstAmountInput" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+            oninput="sanitizeEditInstAmount(this)"
+            class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-2.5 py-2.5 text-sm font-extrabold text-slate-900 bg-white" />
+        </div>
+      </div>
+
+      <div>
+        <label for="editInstNoteInput" class="block text-[11px] font-bold text-slate-500 mb-1">Note</label>
+        <input type="text" id="editInstNoteInput"
+          class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2 text-xs font-bold text-slate-900 bg-white" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeEditInstallmentModal()"
+          class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs">
+          Cancel
+        </button>
+        <button type="button" onclick="saveEditedInstallment()"
+          class="py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs">
+          Update Entry
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Installment Modal -->
+  <div id="deleteInstallmentModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <h3 class="text-sm font-extrabold text-slate-900">Delete Payment Entry?</h3>
+      <p id="deleteInstallmentText" class="text-xs text-slate-600 font-medium leading-relaxed">
+        Remove this payment record? Order balance and status will update automatically.
+      </p>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeDeleteInstallmentModal()"
+          class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs">
+          Keep
+        </button>
+        <button type="button" onclick="confirmDeleteInstallment()"
+          class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">
+          Yes, Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Missing WhatsApp Number Prompt Modal (when tapping 'On the Way' on a shop with no phone) -->
+  <div id="waPhonePromptModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-slate-900">On the Way -- WhatsApp</h3>
+        <button type="button" onclick="closeWaPhonePromptModal()"
+          class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-extrabold">✕</button>
+      </div>
+      <p id="waPromptShopInfo" class="text-xs text-slate-600 font-medium">
+        Add WhatsApp number for this shop (e.g. 94771234567) or share directly via WhatsApp picker.
+      </p>
+      <div>
+        <label for="waPromptPhoneInput" class="block text-[11px] font-bold text-slate-500 mb-1">Shop WhatsApp Number</label>
+        <input type="tel" id="waPromptPhoneInput" inputmode="numeric" pattern="[0-9]*" placeholder="94771234567"
+          oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+          class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2.5 text-sm font-extrabold text-slate-900 bg-white" />
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="shareWaWithoutNumber()"
+          class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs">
+          Share Without Number
+        </button>
+        <button type="button" onclick="savePhoneAndSendWa()"
+          class="py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-extrabold text-xs">
+          Save & Send WhatsApp
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Folder Choice Prompt Modal -->
+  <div id="folderChoicePromptModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-slate-900">Save PDF to Smart Walk Folder</h3>
+        <button type="button" onclick="closeFolderChoicePromptModal()"
+          class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-extrabold">✕</button>
+      </div>
+      <p id="folderChoicePromptText" class="text-xs text-slate-600 font-medium leading-relaxed">
+        Choose your Smart Walk folder once to auto-save PDFs into organized subfolders, or save to browser Downloads.
+      </p>
+      <div class="space-y-2 pt-1">
+        <button type="button" id="promptPickRootBtn"
+          class="w-full py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs">
+          Choose Smart Walk Folder (Auto Subfolders)
+        </button>
+        <button type="button" id="promptPickSingleFolderBtn"
+          class="w-full py-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 font-extrabold text-xs">
+          Choose Specific Folder for This PDF
+        </button>
+        <button type="button" id="promptStandardDownloadBtn"
+          class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs">
+          Save to Browser Downloads
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Order Modal -->
+  <div id="deleteOrderModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <h3 class="text-sm font-extrabold text-slate-900">Delete Order?</h3>
+      <p id="deleteOrderSummary" class="text-xs text-slate-600 font-medium leading-relaxed">
+        Are you sure you want to delete this order?
+      </p>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeDeleteOrderModal()"
+          class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs">
+          Keep Order
+        </button>
+        <button type="button" onclick="confirmDeleteOrder()"
+          class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">
+          Yes, Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Shop Modal -->
+  <div id="deleteShopModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <h3 class="text-sm font-extrabold text-slate-900">Delete Shop?</h3>
+      <p id="deleteShopSummary" class="text-xs text-slate-600 font-medium leading-relaxed">
+        Remove this shop from your shop list?
+      </p>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeDeleteShopModal()"
+          class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs">
+          Cancel
+        </button>
+        <button type="button" onclick="confirmDeleteShop()"
+          class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">
+          Yes, Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Manual Month-End Archive Modal -->
+  <div id="manualArchiveModal" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-xl space-y-3">
+      <h3 class="text-sm font-extrabold text-slate-900">Run Month-End Archive?</h3>
+      <p id="manualArchiveSummary" class="text-xs text-slate-600 font-medium leading-relaxed">
+        This will export all 'Done' orders for the selected month into 'Monthly Summary' PDF and remove them from active orders. Pending orders remain untouched.
+      </p>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeManualArchiveModal()"
+          class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs">
+          Cancel
+        </button>
+        <button type="button" onclick="confirmManualArchiveDone()"
+          class="py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs">
+          Save PDF & Clear Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast"
+    class="fixed bottom-18 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2 rounded-full text-xs font-bold shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap">
+    Saved
+  </div>
+
+  <script>
+    // ==================== STATE, STORAGE & INDEXEDDB CONSTANTS ====================
+    const STORAGE_KEY = "smart_walk_v2";
+    const ARCHIVED_MONTHS_KEY = "smart_walk_auto_archived_months_v2";
+    const IDB_NAME = "smartWalkDB";
+    const IDB_STORE = "handles";
+    const ROOT_HANDLE_KEY = "smart_walk_root_dir";
+
+    const DEFAULT_DATA = {
+      shops: [
+        { id: "s1", name: "Nirmal Store", phone: "" },
+        { id: "s2", name: "Kiddies World", phone: "" },
+        { id: "s3", name: "Little Feet", phone: "" },
+        { id: "s4", name: "Baby Hub", phone: "" }
+      ],
+      designs: [
+        { id: "d1", name: "Batta", price: 450 },
+        { id: "d2", name: "Bay Lase", price: 520 },
+        { id: "d3", name: "Soft Strap", price: 480 },
+        { id: "d4", name: "Velcro Lite", price: 500 }
+      ],
+      colors: ["Blue", "Pink", "White", "Black"],
+      orders: [],
+      doneArchives: []
+    };
+
+    let state = loadState();
+    let selectedShopId = state.shops[0]?.id || null;
+    let selectedDesignId = state.designs[0]?.id || null;
+    let selectedColor = state.colors[0] || "Blue";
+    let draftItems = [];
+    let orderStatusFilter = "all";
+    let activeShopLedgerId = null;
+
+    // Modal state pointers
+    let quickAddMode = "shop";
+    let catalogManageMode = "design";
+    let pendingCatalogDelete = null;
+    let activeRecPayOrderId = null;
+    let activeEditInstallment = null; // { orderId, paymentId }
+    let pendingDeleteInstallment = null; // { orderId, paymentId }
+    let pendingWaOrderId = null;
+    let pendingDeleteOrderId = null;
+    let pendingDeleteShopId = null;
+    let lastSavedOrderId = null;
+    let rootDirHandle = null;
+    let rootHandlePermissionState = "none"; // "none" | "granted" | "prompt"
+    let pendingPdfJob = null;
+
+    // ==================== INLINE PWA MANIFEST & OFFLINE SERVICE WORKER ====================
+    function setupInlinePwa() {
+      try {
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.register("sw.js").catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    // ==================== DATA LOADING, MIGRATION & SYNC ====================
+    function cloneObj(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    function todayIso() {
+      return formatIsoDate(Date.now());
+    }
+
+    function formatIsoDate(tsOrStr) {
+      if (typeof tsOrStr === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tsOrStr)) {
+        return tsOrStr;
+      }
+      const d = new Date(tsOrStr || Date.now());
+      if (isNaN(d.getTime())) return formatIsoDate(Date.now());
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function monthKeyFromOrder(o) {
+      if (o.orderDate && /^\d{4}-\d{2}-\d{2}$/.test(o.orderDate)) {
+        return o.orderDate.slice(0, 7);
+      }
+      const d = new Date(o.createdAt || Date.now());
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function currentMonthKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function monthLabel(key) {
+      const [y, m] = key.split("-");
+      const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      return `${names[Number(m) - 1]} ${y}`;
+    }
+
+    function normalizeOrder(o) {
+      const totalBill = Math.max(0, Number(o.totalBill) || 0);
+      const orderDate = o.orderDate || formatIsoDate(o.createdAt || Date.now());
+      let payments = Array.isArray(o.payments) ? o.payments.map(p => ({
+        id: p.id || ("p_" + Math.random().toString(36).slice(2, 9)),
+        amount: Math.max(0, Number(p.amount) || 0),
+        date: formatIsoDate(p.date || orderDate),
+        note: p.note || ""
+      })).filter(p => p.amount > 0) : null;
+
+      // Migrate legacy v1 order that only had numeric `paid`
+      if (!payments) {
+        const legacyPaid = Math.min(totalBill, Math.max(0, Number(o.paid) || 0));
+        payments = legacyPaid > 0
+          ? [{ id: "p_init_" + (o.id || Date.now()), amount: legacyPaid, date: orderDate, note: "Initial payment" }]
+          : [];
+      }
+
+      const sumPaid = Math.min(totalBill, payments.reduce((acc, p) => acc + p.amount, 0));
+      let status = ["Pending", "On the Way", "Done", "Cancel"].includes(o.status) ? o.status : "Pending";
+
+      // Auto-Done rule: whenever paid >= totalBill (and not Cancel), status automatically switches to Done
+      if (status !== "Cancel") {
+        if (totalBill > 0 && sumPaid >= totalBill) {
+          status = "Done";
+        } else if (status === "Done" && sumPaid < totalBill) {
+          status = "Pending";
+        }
+      }
+
+      return {
+        ...o,
+        orderDate,
+        totalBill,
+        payments,
+        paid: sumPaid,
+        status
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("smart_walk_v1");
+        if (!raw) return cloneObj(DEFAULT_DATA);
+        const parsed = JSON.parse(raw);
+        const rawOrders = Array.isArray(parsed.orders) ? parsed.orders : [];
+        return {
+          shops: Array.isArray(parsed.shops) && parsed.shops.length ? parsed.shops : cloneObj(DEFAULT_DATA.shops),
+          designs: Array.isArray(parsed.designs) && parsed.designs.length ? parsed.designs : cloneObj(DEFAULT_DATA.designs),
+          colors: Array.isArray(parsed.colors) && parsed.colors.length ? parsed.colors : cloneObj(DEFAULT_DATA.colors),
+          orders: rawOrders.map(normalizeOrder),
+          doneArchives: Array.isArray(parsed.doneArchives) ? parsed.doneArchives : []
+        };
+      } catch (e) {
+        return cloneObj(DEFAULT_DATA);
+      }
+    }
+
+    function saveState() {
+      state.orders = state.orders.map(normalizeOrder);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem("smart_walk_updated", String(Date.now()));
+        scheduleCloudBackup();
+      } catch (e) {
+        showToast("Storage limit reached");
+      }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("opacity-0");
+      t.classList.add("opacity-100");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => {
+        t.classList.remove("opacity-100");
+        t.classList.add("opacity-0");
+      }, 2200);
+    }
+
+    function sanitizeFolderName(name) {
+      return String(name || "General")
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
+        .replace(/\s+/g, " ")
+        .trim() || "General";
+    }
+
+    function sanitizeFileSlug(name) {
+      return String(name || "Item")
+        .replace(/[^a-zA-Z0-9_-]+/g, "_")
+        .replace(/^_+|_+$/g, "") || "Item";
+    }
+
+    // ==================== INDEXEDDB FILE SYSTEM DIRECTORY HANDLE ====================
+    function openFsDb() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) {
+          reject(new Error("IndexedDB unavailable"));
+          return;
+        }
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveRootHandleToIdb(handle) {
+      try {
+        const db = await openFsDb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).put(handle, ROOT_HANDLE_KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function loadRootHandleFromIdb() {
+      try {
+        const db = await openFsDb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readonly");
+          const req = tx.objectStore(IDB_STORE).get(ROOT_HANDLE_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function clearRootHandleFromIdb() {
+      try {
+        const db = await openFsDb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).delete(ROOT_HANDLE_KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function supportsDirectoryPicker() {
+      return typeof window.showDirectoryPicker === "function";
+    }
+
+    async function initFolderHandle() {
+      if (!supportsDirectoryPicker()) {
+        rootHandlePermissionState = "none";
+        updateFolderStatusUi();
+        return;
+      }
+      const savedHandle = await loadRootHandleFromIdb();
+      if (savedHandle) {
+        rootDirHandle = savedHandle;
+        try {
+          const q = await savedHandle.queryPermission({ mode: "readwrite" });
+          rootHandlePermissionState = q === "granted" ? "granted" : "prompt";
+        } catch (e) {
+          rootHandlePermissionState = "prompt";
+        }
+      } else {
+        rootHandlePermissionState = "none";
+      }
+      updateFolderStatusUi();
+    }
+
+    function updateFolderStatusUi() {
+      const statusEl = document.getElementById("folderStatusText");
+      const clearBtn = document.getElementById("clearFolderBtn");
+      const reconnectBtn = document.getElementById("reconnectFolderBtn");
+      const pill = document.getElementById("headerFolderPill");
+
+      if (!supportsDirectoryPicker()) {
+        if (statusEl) {
+          statusEl.textContent = "Direct folder API unavailable -- PDFs save to Downloads";
+          statusEl.className = "text-xs font-bold text-slate-600 mt-1";
+        }
+        if (clearBtn) clearBtn.classList.add("hidden");
+        if (reconnectBtn) reconnectBtn.classList.add("hidden");
+        if (pill) pill.classList.add("hidden");
+        return;
+      }
+
+      if (rootDirHandle && rootHandlePermissionState === "granted") {
+        if (statusEl) {
+          statusEl.textContent = `Connected: "${rootDirHandle.name}" (Auto-saving into Shop, Shop Name Summary & Monthly Summary folders)`;
+          statusEl.className = "text-xs font-extrabold text-emerald-800 mt-1";
+        }
+        if (clearBtn) clearBtn.classList.remove("hidden");
+        if (reconnectBtn) reconnectBtn.classList.add("hidden");
+        if (pill) {
+          pill.textContent = `📁 ${rootDirHandle.name}`;
+          pill.className = "text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200";
+          pill.classList.remove("hidden");
+        }
+      } else if (rootDirHandle && rootHandlePermissionState === "prompt") {
+        if (statusEl) {
+          statusEl.textContent = `Folder "${rootDirHandle.name}" saved -- Tap Reconnect to grant write permission`;
+          statusEl.className = "text-xs font-extrabold text-amber-800 mt-1";
+        }
+        if (clearBtn) clearBtn.classList.remove("hidden");
+        if (reconnectBtn) reconnectBtn.classList.remove("hidden");
+        if (pill) {
+          pill.textContent = `📁 Reconnect`;
+          pill.className = "text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300";
+          pill.classList.remove("hidden");
+        }
+      } else {
+        if (statusEl) {
+          statusEl.textContent = "Not linked -- Tap 'Choose Folder' to select your Smart Walk folder";
+          statusEl.className = "text-xs font-bold text-amber-800 mt-1";
+        }
+        if (clearBtn) clearBtn.classList.add("hidden");
+        if (reconnectBtn) reconnectBtn.classList.add("hidden");
+        if (pill) pill.classList.add("hidden");
+      }
+    }
+
+    async function handleHeaderFolderClick() {
+      if (rootDirHandle && rootHandlePermissionState === "prompt") {
+        await reconnectRootFolderPermission();
+      } else {
+        switchTab("summary");
+      }
+    }
+
+    async function reconnectRootFolderPermission() {
+      if (!rootDirHandle) return;
+      const ok = await verifyDirPermission(rootDirHandle, true);
+      rootHandlePermissionState = ok ? "granted" : "prompt";
+      updateFolderStatusUi();
+      if (ok) showToast(`Reconnected: ${rootDirHandle.name}`);
+    }
+
+    async function chooseRootSmartWalkFolder() {
+      if (!supportsDirectoryPicker()) {
+        showToast("Browser saves directly to Downloads");
+        return false;
+      }
+      try {
+        const picked = await window.showDirectoryPicker({
+          id: "smart-walk-root",
+          mode: "readwrite"
+        });
+        const perm = await verifyDirPermission(picked, true);
+        if (!perm) {
+          showToast("Folder permission denied");
+          return false;
+        }
+        rootDirHandle = picked;
+        rootHandlePermissionState = "granted";
+        await saveRootHandleToIdb(picked);
+        updateFolderStatusUi();
+        showToast(`Linked folder: ${picked.name}`);
+        return true;
+      } catch (err) {
+        if (err && err.name !== "AbortError") {
+          showToast("Could not open folder picker");
+        }
+        return false;
+      }
+    }
+
+    async function unlinkRootSmartWalkFolder() {
+      rootDirHandle = null;
+      rootHandlePermissionState = "none";
+      await clearRootHandleFromIdb();
+      updateFolderStatusUi();
+      showToast("Folder unlinked");
+    }
+
+    async function verifyDirPermission(dirHandle, askIfNeeded) {
+      if (!dirHandle) return false;
+      try {
+        const opts = { mode: "readwrite" };
+        if ((await dirHandle.queryPermission(opts)) === "granted") {
+          rootHandlePermissionState = "granted";
+          updateFolderStatusUi();
+          return true;
+        }
+        if (askIfNeeded && (await dirHandle.requestPermission(opts)) === "granted") {
+          rootHandlePermissionState = "granted";
+          updateFolderStatusUi();
+          return true;
+        }
+      } catch (e) {
+        return false;
+      }
+      return false;
+    }
+
+    async function writePdfBlobToDirectory(targetDirHandle, fileName, pdfBlob) {
+      const fileHandle = await targetDirHandle.getFileHandle(fileName, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(pdfBlob);
+      await writable.close();
+    }
+
+    function triggerStandardBlobDownload(fileName, pdfBlob) {
+      const url = URL.createObjectURL(pdfBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1200);
+    }
+
+    /**
+     * Saves PDF into Smart Walk / [subfolderName] / fileName
+     * Subfolders:
+     *  - "[Shop Name]" for Order Invoices
+     *  - "Shop Name Summary" for Shops Ledger PDFs
+     *  - "Monthly Summary" for Monthly & Auto-Done Reports
+     */
+    async function savePdfSmartly({ subfolderName, fileName, pdfBlob, allowInteractivePrompt = true }) {
+      const cleanSub = sanitizeFolderName(subfolderName);
+
+      if (rootDirHandle && supportsDirectoryPicker()) {
+        const ok = await verifyDirPermission(rootDirHandle, allowInteractivePrompt);
+        if (ok) {
+          try {
+            const subDir = await rootDirHandle.getDirectoryHandle(cleanSub, { create: true });
+            await writePdfBlobToDirectory(subDir, fileName, pdfBlob);
+            showToast(`Saved: ${rootDirHandle.name}/${cleanSub}/${fileName}`);
+            return true;
+          } catch (err) {
+            triggerStandardBlobDownload(fileName, pdfBlob);
+            showToast("Saved to Downloads");
+            return true;
+          }
+        }
+      }
+
+      if (!rootDirHandle && supportsDirectoryPicker() && allowInteractivePrompt) {
+        pendingPdfJob = { subfolderName: cleanSub, fileName, pdfBlob };
+        document.getElementById("folderChoicePromptText").textContent =
+          `Where should "${fileName}" be saved? Link your Smart Walk folder once to auto-create "${cleanSub}" subfolders.`;
+        const modal = document.getElementById("folderChoicePromptModal");
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+        return true;
+      }
+
+      triggerStandardBlobDownload(fileName, pdfBlob);
+      return true;
+    }
+
+    function closeFolderChoicePromptModal() {
+      const modal = document.getElementById("folderChoicePromptModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    document.getElementById("promptPickRootBtn").addEventListener("click", async () => {
+      const job = pendingPdfJob;
+      closeFolderChoicePromptModal();
+      pendingPdfJob = null;
+      if (!job) return;
+      const linked = await chooseRootSmartWalkFolder();
+      if (linked && rootDirHandle) {
+        try {
+          const subDir = await rootDirHandle.getDirectoryHandle(job.subfolderName, { create: true });
+          await writePdfBlobToDirectory(subDir, job.fileName, job.pdfBlob);
+          showToast(`Saved: ${rootDirHandle.name}/${job.subfolderName}/${job.fileName}`);
+          return;
+        } catch (e) {}
+      }
+      triggerStandardBlobDownload(job.fileName, job.pdfBlob);
+      showToast("Saved to Downloads");
+    });
+
+    document.getElementById("promptPickSingleFolderBtn").addEventListener("click", async () => {
+      const job = pendingPdfJob;
+      closeFolderChoicePromptModal();
+      pendingPdfJob = null;
+      if (!job) return;
+      try {
+        const pickedDir = await window.showDirectoryPicker({ mode: "readwrite" });
+        const ok = await verifyDirPermission(pickedDir, true);
+        if (ok) {
+          await writePdfBlobToDirectory(pickedDir, job.fileName, job.pdfBlob);
+          showToast(`Saved to ${pickedDir.name}/${job.fileName}`);
+          return;
+        }
+      } catch (e) {}
+      triggerStandardBlobDownload(job.fileName, job.pdfBlob);
+      showToast("Saved to Downloads");
+    });
+
+    document.getElementById("promptStandardDownloadBtn").addEventListener("click", () => {
+      const job = pendingPdfJob;
+      closeFolderChoicePromptModal();
+      pendingPdfJob = null;
+      if (!job) return;
+      triggerStandardBlobDownload(job.fileName, job.pdfBlob);
+      showToast("PDF downloaded");
+    });
+
+    // ==================== TAB 1: NEW ORDER CAROUSELS & BUILDER ====================
+    function renderCarousels() {
+      // 1. Shop Carousel: Selected shop expands to FULL name + ✓ badge; unselected stay 4-up compact
+      const shopEl = document.getElementById("shopCarousel");
+      shopEl.innerHTML = state.shops.map(s => {
+        const active = s.id === selectedShopId;
+        if (active) {
+          return `
+            <button type="button" onclick="selectShop('${s.id}')"
+              class="shop-chip-selected rounded-xl border-2 border-teal-700 bg-teal-50 text-teal-950 font-extrabold px-3 py-2 text-left transition flex items-center justify-between gap-2 shadow-2xs">
+              <span class="text-xs leading-snug whitespace-nowrap">${esc(s.name)}</span>
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-700 text-white text-[11px] font-black shrink-0" aria-label="Selected">✓</span>
+            </button>
+          `;
+        }
+        return `
+          <button type="button" onclick="selectShop('${s.id}')"
+            class="carousel-item-4 rounded-xl border-2 border-slate-200 bg-white text-slate-800 font-bold px-2 py-2.5 text-center transition">
+            <span class="block text-xs truncate">${esc(s.name)}</span>
+          </button>
+        `;
+      }).join("");
+
+      // 2. Design Carousel
+      const desEl = document.getElementById("designCarousel");
+      desEl.innerHTML = state.designs.map(d => {
+        const active = d.id === selectedDesignId;
+        if (active) {
+          return `
+            <button type="button" onclick="selectDesign('${d.id}')"
+              class="shop-chip-selected rounded-xl border-2 border-teal-700 bg-teal-50 text-teal-950 font-extrabold px-3 py-2 text-left transition flex items-center justify-between gap-2">
+              <span class="leading-snug">
+                <span class="block text-xs whitespace-nowrap">${esc(d.name)}</span>
+                <span class="block text-[10px] font-semibold text-teal-700 mt-0.5">${d.price}</span>
+              </span>
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-700 text-white text-[11px] font-black shrink-0" aria-label="Selected">✓</span>
+            </button>
+          `;
+        }
+        return `
+          <button type="button" onclick="selectDesign('${d.id}')"
+            class="carousel-item-4 rounded-xl border-2 px-2 py-2 text-center transition ${
+              active
+                ? "border-teal-700 bg-teal-50 text-teal-900 font-extrabold"
+                : "border-slate-200 bg-white text-slate-800 font-bold"
+            }">
+            <span class="block text-xs truncate">${esc(d.name)}</span>
+            <span class="block text-[10px] font-semibold ${active ? "text-teal-700" : "text-slate-500"} mt-0.5">${d.price}</span>
+          </button>
+        `;
+      }).join("");
+
+      // 3. Color Carousel
+      const colEl = document.getElementById("colorCarousel");
+      colEl.innerHTML = state.colors.map(c => {
+        const active = c === selectedColor;
+        if (active) {
+          return `
+            <button type="button" onclick="selectColor('${escJs(c)}')"
+              class="shop-chip-selected rounded-xl border-2 border-teal-700 bg-teal-50 text-teal-950 font-extrabold px-3 py-2.5 text-left transition flex items-center justify-between gap-2">
+              <span class="text-xs leading-snug whitespace-nowrap">${esc(c)}</span>
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-700 text-white text-[11px] font-black shrink-0" aria-label="Selected">✓</span>
+            </button>
+          `;
+        }
+        return `
+          <button type="button" onclick="selectColor('${escJs(c)}')"
+            class="carousel-item-4 rounded-xl border-2 px-2 py-2.5 text-center transition ${
+              active
+                ? "border-teal-700 bg-teal-50 text-teal-900 font-extrabold"
+                : "border-slate-200 bg-white text-slate-800 font-bold"
+            }">
+            <span class="block text-xs truncate">${esc(c)}</span>
+          </button>
+        `;
+      }).join("");
+
+      syncPriceFromDesign();
+    }
+
+    function selectShop(id) {
+      selectedShopId = id;
+      renderCarousels();
+    }
+
+    function selectDesign(id) {
+      selectedDesignId = id;
+      const d = state.designs.find(x => x.id === id);
+      if (d) {
+        document.getElementById("priceInput").value = String(d.price);
+      }
+      renderCarousels();
+    }
+
+    function selectColor(c) {
+      selectedColor = c;
+      renderCarousels();
+    }
+
+    function syncPriceFromDesign() {
+      const d = state.designs.find(x => x.id === selectedDesignId);
+      const priceInput = document.getElementById("priceInput");
+      if (d && document.activeElement !== priceInput) {
+        priceInput.value = String(d.price);
+      }
+      updateLinePreview();
+    }
+
+    function sanitizePairsInput(el) {
+      el.value = el.value.replace(/[^0-9]/g, "");
+      updateLinePreview();
+    }
+
+    function sanitizePriceInput(el) {
+      el.value = el.value.replace(/[^0-9]/g, "");
+      updateLinePreview();
+    }
+
+    function updateLinePreview() {
+      const pairs = parseInt(document.getElementById("pairsInput").value, 10) || 0;
+      const price = parseInt(document.getElementById("priceInput").value, 10) || 0;
+      document.getElementById("lineTotalPreview").value = (pairs * price).toLocaleString();
+      updateAutoStatusPreview();
+    }
+
+    function getDraftTotalBill() {
+      return draftItems.reduce((sum, item) => sum + item.pairs * item.unitPrice, 0);
+    }
+
+    function getEffectiveOrderBillForPreview() {
+      const draftBill = getDraftTotalBill();
+      if (draftBill > 0) return draftBill;
+      const pairs = parseInt(document.getElementById("pairsInput").value, 10) || 0;
+      const price = parseInt(document.getElementById("priceInput").value, 10) || 0;
+      return pairs * price;
+    }
+
+    function updateAutoStatusPreview() {
+      const total = getEffectiveOrderBillForPreview();
+      const paid = parseInt(document.getElementById("paidInput").value.replace(/[^0-9]/g, ""), 10) || 0;
+      const previewEl = document.getElementById("autoStatusPreview");
+      if (!previewEl) return;
+      if (total > 0 && paid >= total) {
+        previewEl.textContent = "Done (Full payment received ✓)";
+        previewEl.className = "font-extrabold text-emerald-700";
+      } else {
+        previewEl.textContent = "Pending (Full payment sets Done)";
+        previewEl.className = "font-extrabold text-amber-700";
+      }
+    }
+
+    function addItemToDraft() {
+      const d = state.designs.find(x => x.id === selectedDesignId);
+      const pairs = parseInt(document.getElementById("pairsInput").value, 10) || 0;
+      const unitPrice = parseInt(document.getElementById("priceInput").value, 10) || 0;
+      if (!d || !selectedColor || pairs <= 0) {
+        showToast("Enter valid pairs");
+        return;
+      }
+      draftItems.push({
+        designId: d.id,
+        designName: d.name,
+        color: selectedColor,
+        pairs,
+        unitPrice
+      });
+      renderDraft();
+      showToast("Added to order list");
+    }
+
+    function removeDraftItem(idx) {
+      draftItems.splice(idx, 1);
+      renderDraft();
+    }
+
+    function renderDraft() {
+      const list = document.getElementById("draftList");
+      if (!draftItems.length) {
+        list.innerHTML = `<div class="text-xs text-slate-400 font-medium py-1">No items added yet.</div>`;
+      } else {
+        list.innerHTML = draftItems.map((it, i) => `
+          <div class="flex items-center justify-between py-1.5 border-b border-slate-100 text-xs">
+            <span class="text-slate-800">
+              <strong class="font-extrabold">${esc(it.designName)}</strong> • ${esc(it.color)} × ${it.pairs}
+              <span class="text-slate-500 font-semibold">(LKR ${(it.pairs * it.unitPrice).toLocaleString()})</span>
+            </span>
+            <button type="button" onclick="removeDraftItem(${i})"
+              class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 font-extrabold">×</button>
+          </div>
+        `).join("");
+      }
+
+      const totalPairs = draftItems.reduce((a, b) => a + b.pairs, 0);
+      const totalBill = getDraftTotalBill();
+      document.getElementById("draftPairs").textContent = totalPairs.toLocaleString();
+      document.getElementById("draftBill").textContent = totalBill.toLocaleString();
+
+      const paidEl = document.getElementById("paidInput");
+      if (paidEl) {
+        sanitizePaidNowInput(paidEl, true);
+      }
+      updateAutoStatusPreview();
+    }
+
+    function sanitizePaidNowInput(el, silent) {
+      const digitsOnly = el.value.replace(/[^0-9]/g, "");
+      if (digitsOnly === "") {
+        el.value = "";
+        updateAutoStatusPreview();
+        return;
+      }
+      let num = parseInt(digitsOnly, 10);
+      const maxBill = getEffectiveOrderBillForPreview();
+
+      if (num > maxBill) {
+        num = maxBill;
+        if (!silent) {
+          showToast(`Max bill is LKR ${maxBill.toLocaleString()}`);
+        }
+      }
+      el.value = String(num);
+      updateAutoStatusPreview();
+    }
+
+    function saveFullOrder() {
+      const shop = state.shops.find(s => s.id === selectedShopId);
+      if (!shop) {
+        showToast("Select a shop");
+        return;
+      }
+      if (!draftItems.length) {
+        addItemToDraft();
+        if (!draftItems.length) return;
+      }
+
+      const totalPairs = draftItems.reduce((a, b) => a + b.pairs, 0);
+      const totalBill = getDraftTotalBill();
+      const rawPaid = parseInt(document.getElementById("paidInput").value.replace(/[^0-9]/g, ""), 10) || 0;
+      const initialPaid = Math.min(totalBill, Math.max(0, rawPaid));
+      const orderDate = formatIsoDate(document.getElementById("orderDateInput").value || todayIso());
+      const now = Date.now();
+
+      const payments = initialPaid > 0
+        ? [{ id: "p_" + now, amount: initialPaid, date: orderDate, note: "Initial payment" }]
+        : [];
+
+      const autoStatus = totalBill > 0 && initialPaid >= totalBill ? "Done" : "Pending";
+
+      const newOrder = normalizeOrder({
+        id: "o_" + now,
+        shopId: shop.id,
+        shopName: shop.name,
+        items: cloneObj(draftItems),
+        totalPairs,
+        totalBill,
+        payments,
+        paid: initialPaid,
+        status: autoStatus,
+        orderDate,
+        createdAt: now
+      });
+
+      state.orders.unshift(newOrder);
+      lastSavedOrderId = newOrder.id;
+
+      draftItems = [];
+      document.getElementById("paidInput").value = "0";
+      document.getElementById("orderDateInput").value = todayIso();
+      saveState();
+      renderDraft();
+      renderOrders();
+      renderShopsLedger();
+      populateArchiveMonths();
+      renderSummary();
+
+      const banner = document.getElementById("lastSavedOrderBanner");
+      const meta = document.getElementById("lastSavedOrderMeta");
+      if (banner && meta) {
+        meta.textContent = `${shop.name} • ${totalPairs} pairs • LKR ${totalBill.toLocaleString()} (${newOrder.status})`;
+        banner.classList.remove("hidden");
+      }
+
+      showToast(newOrder.status === "Done" ? "Order saved (Auto-Done ✓)" : "Order saved");
+    }
+
+    function downloadLastSavedOrderPdf() {
+      if (!lastSavedOrderId) return;
+      downloadOrderPdf(lastSavedOrderId);
+    }
+
+    // ==================== QUICK ADD & DELETE CATALOG (SHOPS, DESIGNS, COLORS) ====================
+    function openQuickAddModal(mode) {
+      quickAddMode = mode;
+      const titleEl = document.getElementById("quickAddTitle");
+      const nameLbl = document.getElementById("quickAddNameLabel");
+      const nameInp = document.getElementById("quickAddNameInput");
+      const extraWrap = document.getElementById("quickAddExtraWrap");
+      const extraLbl = document.getElementById("quickAddExtraLabel");
+      const extraInp = document.getElementById("quickAddExtraInput");
+
+      nameInp.value = "";
+      extraInp.value = "";
+
+      if (mode === "shop") {
+        titleEl.textContent = "Add New Shop";
+        nameLbl.textContent = "Full Shop Name";
+        nameInp.placeholder = "e.g. Colombo Baby Palace";
+        extraLbl.textContent = "WhatsApp Number (Optional, e.g. 94771234567)";
+        extraInp.placeholder = "94771234567";
+        extraWrap.classList.remove("hidden");
+      } else if (mode === "design") {
+        titleEl.textContent = "Add New Design";
+        nameLbl.textContent = "Design Name";
+        nameInp.placeholder = "e.g. Soft Walker";
+        extraLbl.textContent = "Default Unit Price (LKR)";
+        extraInp.placeholder = "450";
+        extraInp.value = "450";
+        extraWrap.classList.remove("hidden");
+      } else {
+        titleEl.textContent = "Add New Color";
+        nameLbl.textContent = "Color Name";
+        nameInp.placeholder = "e.g. Navy Blue";
+        extraWrap.classList.add("hidden");
+      }
+
+      const modal = document.getElementById("quickAddModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      setTimeout(() => nameInp.focus(), 50);
+    }
+
+    function closeQuickAddModal() {
+      const modal = document.getElementById("quickAddModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function submitQuickAdd() {
+      const name = document.getElementById("quickAddNameInput").value.trim();
+      const extra = document.getElementById("quickAddExtraInput").value.replace(/[^0-9]/g, "");
+      if (!name) {
+        showToast("Please enter a name");
+        return;
+      }
+
+      if (quickAddMode === "shop") {
+        const item = { id: "s_" + Date.now(), name, phone: extra };
+        state.shops.push(item);
+        selectedShopId = item.id;
+        saveState();
+        renderCarousels();
+        renderShopsLedger();
+        renderShopManager();
+        closeQuickAddModal();
+        showToast("Shop added");
+      } else if (quickAddMode === "design") {
+        const price = Math.max(0, parseInt(extra || "0", 10) || 0);
+        const item = { id: "d_" + Date.now(), name, price };
+        state.designs.push(item);
+        selectedDesignId = item.id;
+        saveState();
+        renderCarousels();
+        closeQuickAddModal();
+        showToast("Design added");
+      } else {
+        if (!state.colors.includes(name)) {
+          state.colors.push(name);
+        }
+        selectedColor = name;
+        saveState();
+        renderCarousels();
+        closeQuickAddModal();
+        showToast("Color added");
+      }
+    }
+
+    function openManageCatalogModal(mode) {
+      catalogManageMode = mode;
+      const titleEl = document.getElementById("manageCatalogTitle");
+      const listEl = document.getElementById("manageCatalogList");
+
+      if (mode === "design") {
+        titleEl.textContent = "Delete Designs";
+        listEl.innerHTML = state.designs.map(d => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-slate-900 truncate">${esc(d.name)}</div>
+              <div class="text-[11px] font-semibold text-slate-500">Default Price: LKR ${d.price}</div>
+            </div>
+            <button type="button" onclick="promptDeleteCatalogItem('design', '${d.id}')"
+              class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shrink-0">
+              Delete
+            </button>
+          </div>
+        `).join("");
+      } else {
+        titleEl.textContent = "Delete Colors";
+        listEl.innerHTML = state.colors.map(c => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+            <div class="text-xs font-extrabold text-slate-900 truncate">${esc(c)}</div>
+            <button type="button" onclick="promptDeleteCatalogItem('color', '${escJs(c)}')"
+              class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shrink-0">
+              Delete
+            </button>
+          </div>
+        `).join("");
+      }
+
+      const modal = document.getElementById("manageCatalogModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeManageCatalogModal() {
+      const modal = document.getElementById("manageCatalogModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function promptDeleteCatalogItem(mode, value) {
+      if (mode === "design" && state.designs.length <= 1) {
+        showToast("Keep at least 1 design");
+        return;
+      }
+      if (mode === "color" && state.colors.length <= 1) {
+        showToast("Keep at least 1 color");
+        return;
+      }
+      pendingCatalogDelete = { mode, value };
+      const label = mode === "design"
+        ? (state.designs.find(d => d.id === value)?.name || "this design")
+        : value;
+      document.getElementById("confirmCatalogDeleteText").textContent =
+        `Are you sure you want to delete "${label}"? Past orders will remain intact.`;
+      const modal = document.getElementById("confirmCatalogDeleteModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeConfirmCatalogDelete() {
+      const modal = document.getElementById("confirmCatalogDeleteModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      pendingCatalogDelete = null;
+    }
+
+    function executeCatalogDelete() {
+      if (!pendingCatalogDelete) return;
+      const { mode, value } = pendingCatalogDelete;
+      if (mode === "design") {
+        state.designs = state.designs.filter(d => d.id !== value);
+        if (selectedDesignId === value) {
+          selectedDesignId = state.designs[0]?.id || null;
+        }
+      } else {
+        state.colors = state.colors.filter(c => c !== value);
+        if (selectedColor === value) {
+          selectedColor = state.colors[0] || "";
+        }
+      }
+      saveState();
+      renderCarousels();
+      closeConfirmCatalogDelete();
+      openManageCatalogModal(mode);
+      showToast(mode === "design" ? "Design deleted" : "Color deleted");
+    }
+
+    // ==================== TAB 2: ORDERS (4-STATUS WORKFLOW + 'ON THE WAY' WHATSAPP) ====================
+    function setOrderStatusFilter(st, btn) {
+      orderStatusFilter = st;
+      document.querySelectorAll(".ord-filter-btn").forEach(b => {
+        b.classList.remove("bg-slate-900", "text-white", "border-slate-900", "font-extrabold");
+        b.classList.add("bg-white", "text-slate-700", "border-slate-200", "font-bold");
+      });
+      btn.classList.remove("bg-white", "text-slate-700", "border-slate-200", "font-bold");
+      btn.classList.add("bg-slate-900", "text-white", "border-slate-900", "font-extrabold");
+      renderOrders();
+    }
+
+    function statusBadgeClasses(st) {
+      if (st === "Done") return "bg-emerald-100 text-emerald-800 border-emerald-200";
+      if (st === "On the Way") return "bg-sky-100 text-sky-800 border-sky-200";
+      if (st === "Cancel") return "bg-rose-100 text-rose-800 border-rose-200";
+      return "bg-amber-100 text-amber-800 border-amber-200";
+    }
+
+    function renderOrders() {
+      const wrap = document.getElementById("ordersContainer");
+      const q = (document.getElementById("orderSearchInput")?.value || "").trim().toLowerCase();
+
+      const list = state.orders.filter(o => {
+        if (orderStatusFilter !== "all" && o.status !== orderStatusFilter) return false;
+        if (!q) return true;
+        const inShop = o.shopName.toLowerCase().includes(q);
+        const inItems = o.items.some(it => it.designName.toLowerCase().includes(q) || it.color.toLowerCase().includes(q));
+        return inShop || inItems;
+      });
+
+      if (!list.length) {
+        wrap.innerHTML = `<div class="bg-white rounded-2xl p-4 border border-slate-200 text-xs text-slate-500 font-medium">No matching orders found.</div>`;
+        return;
+      }
+
+      const statuses = ["Pending", "On the Way", "Done", "Cancel"];
+
+      wrap.innerHTML = list.map(o => {
+        const bal = Math.max(0, o.totalBill - o.paid);
+        const canPay = o.status !== "Cancel" && bal > 0;
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-2xs space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-sm font-black text-slate-900">${esc(o.shopName)}</div>
+                <div class="text-[11px] text-slate-500 font-semibold mt-0.5">
+                  Date: ${esc(o.orderDate)} • ${o.totalPairs} pairs
+                </div>
+              </div>
+              <span class="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full border shrink-0 ${statusBadgeClasses(o.status)}">${esc(o.status)}</span>
+            </div>
+
+            <ul class="text-xs text-slate-800 space-y-1 pl-4 list-disc">
+              ${o.items.map(it => `<li>${esc(it.designName)} -- ${esc(it.color)} (${it.pairs} pairs @ LKR ${it.unitPrice})</li>`).join("")}
+            </ul>
+
+            <div class="grid grid-cols-3 gap-1.5 text-center bg-slate-50 border border-slate-200/80 p-2 rounded-xl">
+              <div>
+                <div class="text-[10px] font-bold text-slate-500">Total</div>
+                <div class="text-xs font-extrabold text-slate-900">LKR ${o.totalBill.toLocaleString()}</div>
+              </div>
+              <div>
+                <div class="text-[10px] font-bold text-slate-500">Paid</div>
+                <div class="text-xs font-extrabold text-emerald-700">LKR ${o.paid.toLocaleString()}</div>
+              </div>
+              <div>
+                <div class="text-[10px] font-bold text-slate-500">Balance</div>
+                <div class="text-xs font-extrabold ${bal > 0 ? "text-amber-700" : "text-emerald-700"}">LKR ${bal.toLocaleString()}</div>
+              </div>
+            </div>
+
+            <!-- 4 Status Workflow Buttons (Tapping 'On the Way' dispatches WhatsApp immediately) -->
+            <div>
+              <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Status (Tap 'On the Way' to send WhatsApp)</div>
+              <div class="grid grid-cols-4 gap-1">
+                ${statuses.map(st => {
+                  const isCur = o.status === st;
+                  const activeCls = st === "On the Way"
+                    ? "bg-sky-600 text-white border-sky-600"
+                    : st === "Done"
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : st === "Cancel"
+                    ? "bg-rose-600 text-white border-rose-600"
+                    : "bg-amber-500 text-white border-amber-500";
+                  return `
+                    <button type="button" onclick="setOrderStatus('${o.id}', '${st}')"
+                      class="py-2 px-1 rounded-xl border text-[11px] font-extrabold transition active:scale-95 ${
+                        isCur ? activeCls : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }">
+                      ${st}
+                    </button>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+
+            <!-- Action Row: + Record Payment, Save Invoice PDF, Delete -->
+            <div class="flex flex-wrap gap-1.5 pt-0.5">
+              ${canPay ? `
+                <button type="button" onclick="openRecordOrderPayModal('${o.id}')"
+                  class="px-3 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-xs font-extrabold active:scale-95 transition">
+                  + Record Payment
+                </button>
+              ` : ""}
+              <button type="button" onclick="downloadOrderPdf('${o.id}')"
+                class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold active:scale-95 transition">
+                Save Invoice PDF ↓
+              </button>
+              <button type="button" onclick="openDeleteOrderModal('${o.id}')"
+                class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold active:scale-95 transition ml-auto">
+                Delete
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function buildOnTheWayWhatsAppMessage(o) {
+      const itemsText = o.items.map(it => `• ${it.designName} (${it.color}) -- ${it.pairs} pairs`).join("\n");
+      const bal = Math.max(0, o.totalBill - o.paid);
+      return [
+        `Hello *${o.shopName}*,`,
+        `Your *Smart Walk* wholesale order is now *On the Way*!`,
+        ``,
+        `*Order Items:*`,
+        itemsText,
+        ``,
+        `Total Pairs: *${o.totalPairs}*`,
+        `Total Bill: *LKR ${o.totalBill.toLocaleString()}*`,
+        `Paid: *LKR ${o.paid.toLocaleString()}*`,
+        `Balance Due: *LKR ${bal.toLocaleString()}*`,
+        ``,
+        `Thank you for your business!`
+      ].join("\n");
+    }
+
+    function setOrderStatus(orderId, nextStatus) {
+      const o = state.orders.find(x => x.id === orderId);
+      if (!o) return;
+      o.status = nextStatus;
+      saveState();
+      renderOrders();
+      renderShopsLedger();
+      renderSummary();
+
+      if (nextStatus === "On the Way") {
+        const shop = state.shops.find(s => s.id === o.shopId || s.name === o.shopName);
+        const phone = (shop?.phone || "").replace(/[^0-9]/g, "");
+        const msg = encodeURIComponent(buildOnTheWayWhatsAppMessage(o));
+        if (phone) {
+          window.open(`https://wa.me/${phone}?text=${msg}`, "_blank");
+          showToast("Status: On the Way • Opening WhatsApp");
+        } else {
+          pendingWaOrderId = o.id;
+          document.getElementById("waPromptShopInfo").textContent =
+            `No WhatsApp number saved for "${o.shopName}". Enter number below to save & send, or share directly.`;
+          document.getElementById("waPromptPhoneInput").value = "";
+          const modal = document.getElementById("waPhonePromptModal");
+          modal.classList.remove("hidden");
+          modal.classList.add("flex");
+        }
+      } else {
+        showToast(`Status updated: ${nextStatus}`);
+      }
+    }
+
+    function closeWaPhonePromptModal() {
+      const modal = document.getElementById("waPhonePromptModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      pendingWaOrderId = null;
+    }
+
+    function shareWaWithoutNumber() {
+      const o = state.orders.find(x => x.id === pendingWaOrderId);
+      closeWaPhonePromptModal();
+      if (!o) return;
+      const msg = encodeURIComponent(buildOnTheWayWhatsAppMessage(o));
+      window.open(`https://wa.me/?text=${msg}`, "_blank");
+    }
+
+    function savePhoneAndSendWa() {
+      const o = state.orders.find(x => x.id === pendingWaOrderId);
+      const phone = document.getElementById("waPromptPhoneInput").value.replace(/[^0-9]/g, "");
+      closeWaPhonePromptModal();
+      if (!o) return;
+      if (phone) {
+        const shop = state.shops.find(s => s.id === o.shopId || s.name === o.shopName);
+        if (shop) shop.phone = phone;
+        saveState();
+        renderShopsLedger();
+        renderShopManager();
+      }
+      const msg = encodeURIComponent(buildOnTheWayWhatsAppMessage(o));
+      const url = phone ? `https://wa.me/${phone}?text=${msg}` : `https://wa.me/?text=${msg}`;
+      window.open(url, "_blank");
+    }
+
+    // ==================== QUICK RECORD PAYMENT ON SINGLE ORDER ====================
+    function openRecordOrderPayModal(orderId) {
+      const o = state.orders.find(x => x.id === orderId);
+      if (!o) return;
+      const bal = Math.max(0, o.totalBill - o.paid);
+      if (bal <= 0) {
+        showToast("Order already fully paid");
+        return;
+      }
+      activeRecPayOrderId = orderId;
+      document.getElementById("recPayShopLabel").textContent = `${o.shopName} (${o.orderDate})`;
+      document.getElementById("recPayTotalLabel").textContent = `LKR ${o.totalBill.toLocaleString()}`;
+      document.getElementById("recPayBalLabel").textContent = `LKR ${bal.toLocaleString()}`;
+      document.getElementById("recPayDateInput").value = todayIso();
+      document.getElementById("recPayAmountInput").value = String(bal);
+      document.getElementById("recPayNoteInput").value = "";
+
+      const modal = document.getElementById("recordOrderPayModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeRecordOrderPayModal() {
+      const modal = document.getElementById("recordOrderPayModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      activeRecPayOrderId = null;
+    }
+
+    function sanitizeRecPayAmount(el) {
+      const o = state.orders.find(x => x.id === activeRecPayOrderId);
+      const maxBal = o ? Math.max(0, o.totalBill - o.paid) : 0;
+      const digits = el.value.replace(/[^0-9]/g, "");
+      if (digits === "") {
+        el.value = "";
+        return;
+      }
+      let num = parseInt(digits, 10);
+      if (num > maxBal) {
+        num = maxBal;
+        showToast(`Max remaining balance is LKR ${maxBal.toLocaleString()}`);
+      }
+      el.value = String(num);
+    }
+
+    function fillFullRecPayAmount() {
+      const o = state.orders.find(x => x.id === activeRecPayOrderId);
+      if (!o) return;
+      const maxBal = Math.max(0, o.totalBill - o.paid);
+      document.getElementById("recPayAmountInput").value = String(maxBal);
+    }
+
+    function submitOrderPayment() {
+      const o = state.orders.find(x => x.id === activeRecPayOrderId);
+      if (!o) return;
+      const maxBal = Math.max(0, o.totalBill - o.paid);
+      const amt = Math.min(maxBal, Math.max(0, parseInt(document.getElementById("recPayAmountInput").value.replace(/[^0-9]/g, ""), 10) || 0));
+      if (amt <= 0) {
+        showToast("Enter valid amount");
+        return;
+      }
+      const date = formatIsoDate(document.getElementById("recPayDateInput").value || todayIso());
+      const note = document.getElementById("recPayNoteInput").value.trim() || "Installment payment";
+
+      o.payments.push({
+        id: "p_" + Date.now(),
+        amount: amt,
+        date,
+        note
+      });
+
+      saveState();
+      const updated = state.orders.find(x => x.id === o.id);
+      closeRecordOrderPayModal();
+      renderOrders();
+      renderShopsLedger();
+      renderSummary();
+      showToast(updated && updated.status === "Done" ? "Full amount received -- Auto-Done ✓" : "Payment recorded");
+    }
+
+    // ==================== SAFE ORDER DELETION ====================
+    function openDeleteOrderModal(id) {
+      const o = state.orders.find(x => x.id === id);
+      if (!o) return;
+      pendingDeleteOrderId = id;
+      document.getElementById("deleteOrderSummary").textContent =
+        `Delete order for ${o.shopName} (${o.totalPairs} pairs, LKR ${o.totalBill.toLocaleString()}) dated ${o.orderDate}?`;
+      const modal = document.getElementById("deleteOrderModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeDeleteOrderModal() {
+      const modal = document.getElementById("deleteOrderModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      pendingDeleteOrderId = null;
+    }
+
+    function confirmDeleteOrder() {
+      if (!pendingDeleteOrderId) return;
+      state.orders = state.orders.filter(o => o.id !== pendingDeleteOrderId);
+      if (lastSavedOrderId === pendingDeleteOrderId) {
+        lastSavedOrderId = null;
+        document.getElementById("lastSavedOrderBanner")?.classList.add("hidden");
+      }
+      saveState();
+      renderOrders();
+      renderShopsLedger();
+      populateArchiveMonths();
+      renderSummary();
+      closeDeleteOrderModal();
+      showToast("Order deleted");
+    }
+
+    // ==================== TAB 3: SHOPS LEDGER, INSTALLMENT HISTORY & PDF EXPORT ====================
+    function getShopOrders(shop) {
+      return state.orders.filter(o => (o.shopId === shop.id || o.shopName === shop.name) && o.status !== "Cancel");
+    }
+
+    function computeShopMetrics(shop) {
+      const orders = getShopOrders(shop);
+      const totalBilled = orders.reduce((s, o) => s + o.totalBill, 0);
+      const totalPaid = orders.reduce((s, o) => s + o.paid, 0);
+      const pendingBalance = Math.max(0, totalBilled - totalPaid);
+      const totalPairs = orders.reduce((s, o) => s + o.totalPairs, 0);
+
+      const pendingOrdersList = orders.filter(o => o.status === "Pending" || o.status === "On the Way" || (o.totalBill - o.paid) > 0);
+      const pendingOrdersCount = pendingOrdersList.length;
+      const pendingPairs = pendingOrdersList.reduce((s, o) => s + o.totalPairs, 0);
+
+      // Gather chronological payment history across all orders for this shop
+      const paymentHistory = [];
+      orders.forEach(o => {
+        (o.payments || []).forEach(p => {
+          paymentHistory.push({
+            paymentId: p.id,
+            orderId: o.id,
+            orderDate: o.orderDate,
+            orderTotal: o.totalBill,
+            amount: p.amount,
+            date: p.date,
+            note: p.note || "Payment"
+          });
+        });
+      });
+      paymentHistory.sort((a, b) => a.date.localeCompare(b.date));
+
+      return {
+        orders,
+        totalOrders: orders.length,
+        totalPairs,
+        pendingOrdersCount,
+        pendingPairs,
+        totalBilled,
+        totalPaid,
+        pendingBalance,
+        paymentHistory
+      };
+    }
+
+    function renderSummaryShopBreakdown() {
+      const wrap = document.getElementById("summaryShopBreakdownList");
+      if (!wrap) return;
+
+      if (!state.shops.length) {
+        wrap.innerHTML = `<div class="text-xs text-slate-400 font-medium">No shops available.</div>`;
+        return;
+      }
+
+      let totOrders = 0;
+      let totPendingOrders = 0;
+      let totPendingPairs = 0;
+      let totBilled = 0;
+      let totPaid = 0;
+      let totPendingBal = 0;
+
+      const cardsHtml = state.shops.map(s => {
+        const m = computeShopMetrics(s);
+        totOrders += m.totalOrders;
+        totPendingOrders += m.pendingOrdersCount;
+        totPendingPairs += m.pendingPairs;
+        totBilled += m.totalBilled;
+        totPaid += m.totalPaid;
+        totPendingBal += m.pendingBalance;
+
+        return `
+          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-black text-slate-900 truncate">${esc(s.name)}</div>
+                <div class="text-[11px] font-semibold text-slate-500">
+                  Orders: <strong class="text-slate-800">${m.totalOrders}</strong> • Active/Pending: <strong class="text-amber-800">${m.pendingOrdersCount}</strong> (${m.pendingPairs} pairs)
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="openShopLedgerFromSummary('${s.id}')"
+                  class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold active:scale-95 transition">
+                  Ledger
+                </button>
+                <button type="button" onclick="exportSingleShopSummaryPdf('${s.id}')"
+                  class="px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-extrabold active:scale-95 transition">
+                  PDF ↓
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 text-center bg-white border border-slate-200/80 rounded-lg p-2">
+              <div>
+                <div class="text-[10px] font-bold text-slate-400">Billed</div>
+                <div class="text-xs font-extrabold text-slate-900">LKR ${m.totalBilled.toLocaleString()}</div>
+              </div>
+              <div>
+                <div class="text-[10px] font-bold text-slate-400">Collected</div>
+                <div class="text-xs font-extrabold text-emerald-700">LKR ${m.totalPaid.toLocaleString()}</div>
+              </div>
+              <div>
+                <div class="text-[10px] font-bold text-slate-400">Balance</div>
+                <div class="text-xs font-extrabold ${m.pendingBalance > 0 ? "text-amber-700" : "text-emerald-700"}">LKR ${m.pendingBalance.toLocaleString()}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const totalsFooterHtml = `
+        <div class="rounded-xl border-2 border-teal-200 bg-teal-50/80 p-3 space-y-1.5">
+          <div class="flex items-center justify-between text-xs font-black text-teal-950">
+            <span>ALL SHOPS TOTAL (${state.shops.length})</span>
+            <span>Pending: ${totPendingOrders} ord / ${totPendingPairs} pairs</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-center pt-1">
+            <div class="bg-white/90 rounded-lg p-1.5 border border-teal-100">
+              <div class="text-[10px] font-bold text-slate-500">Total Billed</div>
+              <div class="text-xs font-black text-slate-900">LKR ${totBilled.toLocaleString()}</div>
+            </div>
+            <div class="bg-white/90 rounded-lg p-1.5 border border-teal-100">
+              <div class="text-[10px] font-bold text-slate-500">Collected</div>
+              <div class="text-xs font-black text-emerald-700">LKR ${totPaid.toLocaleString()}</div>
+            </div>
+            <div class="bg-white/90 rounded-lg p-1.5 border border-teal-100">
+              <div class="text-[10px] font-bold text-slate-500">Total Balance</div>
+              <div class="text-xs font-black text-amber-800">LKR ${totPendingBal.toLocaleString()}</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      wrap.innerHTML = cardsHtml + totalsFooterHtml;
+    }
+
+    function openShopLedgerFromSummary(shopId) {
+      activeShopLedgerId = shopId;
+      switchTab("shops");
+    }
+
+    function renderShopsLedger() {
+      const wrap = document.getElementById("shopsLedgerContainer");
+      if (!wrap) return;
+
+      let grandCollected = 0;
+      let grandPending = 0;
+
+      state.shops.forEach(s => {
+        const m = computeShopMetrics(s);
+        grandCollected += m.totalPaid;
+        grandPending += m.pendingBalance;
+      });
+
+      document.getElementById("shopsTotalPaidKpi").textContent = `LKR ${grandCollected.toLocaleString()}`;
+      document.getElementById("shopsTotalPendingKpi").textContent = `LKR ${grandPending.toLocaleString()}`;
+
+      // If a specific shop is opened, show its detailed ledger view
+      if (activeShopLedgerId) {
+        const shop = state.shops.find(s => s.id === activeShopLedgerId);
+        if (!shop) {
+          activeShopLedgerId = null;
+          renderShopsLedger();
+          return;
+        }
+        const m = computeShopMetrics(shop);
+        const sortedOrders = [...m.orders].sort((a, b) => b.orderDate.localeCompare(a.orderDate));
+
+        wrap.innerHTML = `
+          <div class="space-y-3">
+            <!-- Back & Single Shop PDF Export Header -->
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" onclick="closeSingleShopLedger()"
+                class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-800 font-extrabold text-xs active:scale-95 transition">
+                ← All Shops
+              </button>
+              <button type="button" onclick="exportSingleShopSummaryPdf('${shop.id}')"
+                class="px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs active:scale-95 transition">
+                Save Shop Summary PDF ↓
+              </button>
+            </div>
+
+            <!-- Shop Header & Financial KPIs -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="text-base font-black text-slate-900">${esc(shop.name)}</h3>
+                  <p class="text-xs font-semibold text-slate-500 mt-0.5">
+                    ${shop.phone ? `WhatsApp: +${esc(shop.phone)}` : "No WhatsApp saved"} • ${m.totalOrders} Orders (${m.totalPairs} pairs)
+                  </p>
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-black ${
+                  m.pendingBalance > 0 ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800"
+                }">
+                  ${m.pendingBalance > 0 ? `Bal: LKR ${m.pendingBalance.toLocaleString()}` : "Settled ✓"}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                <div>
+                  <div class="text-[10px] font-bold text-slate-500">Total Billed</div>
+                  <div class="text-xs font-black text-slate-900 mt-0.5">LKR ${m.totalBilled.toLocaleString()}</div>
+                </div>
+                <div>
+                  <div class="text-[10px] font-bold text-slate-500">Total Paid</div>
+                  <div class="text-xs font-black text-emerald-700 mt-0.5">LKR ${m.totalPaid.toLocaleString()}</div>
+                </div>
+                <div>
+                  <div class="text-[10px] font-bold text-slate-500">Pending Bal</div>
+                  <div class="text-xs font-black text-amber-700 mt-0.5">LKR ${m.pendingBalance.toLocaleString()}</div>
+                </div>
+              </div>
+
+              <!-- Record Shop Installment Form (Allocates chronologically across oldest unpaid orders) -->
+              ${m.pendingBalance > 0 ? `
+                <div class="border-t border-dashed border-slate-200 pt-3 space-y-2">
+                  <div class="text-xs font-extrabold text-teal-900">Record Balance Payment Collected</div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <label class="block text-[10px] font-bold text-slate-500 mb-1">Payment Date</label>
+                      <input type="date" id="shopLedgerPayDate" value="${todayIso()}"
+                        class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-2.5 py-2 text-xs font-extrabold text-slate-900 bg-white" />
+                    </div>
+                    <div>
+                      <label class="block text-[10px] font-bold text-slate-500 mb-1">Amount (Max ${m.pendingBalance.toLocaleString()})</label>
+                      <input type="text" id="shopLedgerPayAmt" inputmode="numeric" pattern="[0-9]*" placeholder="0"
+                        oninput="sanitizeShopLedgerPayAmt(this, ${m.pendingBalance})"
+                        class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-2.5 py-2 text-sm font-extrabold text-slate-900 bg-white" />
+                    </div>
+                  </div>
+                  <div class="flex gap-2">
+                    <input type="text" id="shopLedgerPayNote" placeholder="Note (e.g. Shop visit collection)"
+                      class="flex-1 rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2 text-xs font-bold text-slate-900 bg-white" />
+                    <button type="button" onclick="recordShopInstallment('${shop.id}')"
+                      class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs shrink-0 active:scale-95 transition">
+                      Save Payment
+                    </button>
+                  </div>
+                </div>
+              ` : ""}
+            </div>
+
+            <!-- Complete Payment History (with Edit Date & Amount + Delete) -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Payment History (${m.paymentHistory.length})</h4>
+                <span class="text-[10px] font-bold text-slate-400">Edit Date & Amount anytime</span>
+              </div>
+
+              ${m.paymentHistory.length ? m.paymentHistory.map(p => `
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-black text-emerald-700">LKR ${p.amount.toLocaleString()}</span>
+                      <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">${esc(p.date)}</span>
+                    </div>
+                    <div class="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                      ${esc(p.note)} • Order (${esc(p.orderDate)} • LKR ${p.orderTotal.toLocaleString()})
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="openEditInstallmentModal('${p.orderId}', '${p.paymentId}')"
+                      class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
+                      Edit
+                    </button>
+                    <button type="button" onclick="openDeleteInstallmentModal('${p.orderId}', '${p.paymentId}')"
+                      class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-extrabold">
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              `).join("") : `<div class="text-xs text-slate-400 font-medium">No payments collected yet for this shop.</div>`}
+            </div>
+
+            <!-- Shop Orders Breakdown -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
+              <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Shop Orders (${sortedOrders.length})</h4>
+              ${sortedOrders.length ? sortedOrders.map(o => {
+                const bal = Math.max(0, o.totalBill - o.paid);
+                return `
+                  <div class="rounded-xl border border-slate-200 p-2.5 space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-extrabold text-slate-900">${esc(o.orderDate)} • ${o.totalPairs} pairs</span>
+                      <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${statusBadgeClasses(o.status)}">${esc(o.status)}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-600">
+                      ${o.items.map(it => `${esc(it.designName)} (${esc(it.color)}) × ${it.pairs}`).join(", ")}
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] font-extrabold pt-1">
+                      <span class="text-slate-700">Bill: LKR ${o.totalBill.toLocaleString()}</span>
+                      <span class="text-emerald-700">Paid: LKR ${o.paid.toLocaleString()}</span>
+                      <span class="${bal > 0 ? "text-amber-700" : "text-emerald-700"}">Bal: LKR ${bal.toLocaleString()}</span>
+                    </div>
+                  </div>
+                `;
+              }).join("") : `<div class="text-xs text-slate-400 font-medium">No active orders for this shop.</div>`}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // Default: All Shops Cards View
+      wrap.innerHTML = state.shops.map(s => {
+        const m = computeShopMetrics(s);
+        return `
+          <div onclick="openSingleShopLedger('${s.id}')"
+            class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-2xs active:scale-[0.99] transition cursor-pointer space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-sm font-black text-slate-900 truncate">${esc(s.name)}</div>
+                <div class="text-[11px] font-semibold text-slate-500 mt-0.5">
+                  ${s.phone ? `WA: +${esc(s.phone)}` : "No WhatsApp"} • ${m.totalOrders} orders • ${m.paymentHistory.length} payments
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-[10px] font-bold uppercase text-slate-400">Pending Balance</div>
+                <div class="text-sm font-black ${m.pendingBalance > 0 ? "text-amber-700" : "text-emerald-700"}">
+                  LKR ${m.pendingBalance.toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between text-[11px] font-bold bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
+              <span class="text-slate-600">Billed: <strong class="text-slate-900">LKR ${m.totalBilled.toLocaleString()}</strong></span>
+              <span class="text-slate-600">Paid: <strong class="text-emerald-700">LKR ${m.totalPaid.toLocaleString()}</strong></span>
+              <span class="text-teal-700 font-extrabold">Open Ledger →</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openSingleShopLedger(shopId) {
+      activeShopLedgerId = shopId;
+      renderShopsLedger();
+    }
+
+    function closeSingleShopLedger() {
+      activeShopLedgerId = null;
+      renderShopsLedger();
+    }
+
+    function sanitizeShopLedgerPayAmt(el, maxPending) {
+      const digits = el.value.replace(/[^0-9]/g, "");
+      if (digits === "") {
+        el.value = "";
+        return;
+      }
+      let num = parseInt(digits, 10);
+      if (num > maxPending) {
+        num = maxPending;
+        showToast(`Max pending balance is LKR ${maxPending.toLocaleString()}`);
+      }
+      el.value = String(num);
+    }
+
+    function recordShopInstallment(shopId) {
+      const shop = state.shops.find(s => s.id === shopId);
+      if (!shop) return;
+      const m = computeShopMetrics(shop);
+      const amtInput = document.getElementById("shopLedgerPayAmt");
+      const dateInput = document.getElementById("shopLedgerPayDate");
+      const noteInput = document.getElementById("shopLedgerPayNote");
+
+      const rawAmt = parseInt((amtInput?.value || "").replace(/[^0-9]/g, ""), 10) || 0;
+      const amount = Math.min(m.pendingBalance, Math.max(0, rawAmt));
+      if (amount <= 0) {
+        showToast("Enter valid amount");
+        return;
+      }
+
+      const date = formatIsoDate(dateInput?.value || todayIso());
+      const note = (noteInput?.value || "").trim() || "Shop balance collection";
+
+      // Allocate payment chronologically across oldest unpaid orders first
+      const unpaidOrders = getShopOrders(shop)
+        .filter(o => o.totalBill - o.paid > 0)
+        .sort((a, b) => a.orderDate.localeCompare(b.orderDate) || (a.createdAt || 0) - (b.createdAt || 0));
+
+      let remainingToAllocate = amount;
+      let autoDoneCount = 0;
+
+      unpaidOrders.forEach((o, idx) => {
+        if (remainingToAllocate <= 0) return;
+        const orderBal = Math.max(0, o.totalBill - o.paid);
+        const alloc = Math.min(orderBal, remainingToAllocate);
+        if (alloc > 0) {
+          o.payments.push({
+            id: `p_${Date.now()}_${idx}`,
+            amount: alloc,
+            date,
+            note
+          });
+          remainingToAllocate -= alloc;
+          if (o.paid + alloc >= o.totalBill) {
+            autoDoneCount++;
+          }
+        }
+      });
+
+      saveState();
+      renderShopsLedger();
+      renderOrders();
+      renderSummary();
+      showToast(autoDoneCount > 0 ? `Saved! ${autoDoneCount} order(s) Auto-Done ✓` : "Payment recorded");
+    }
+
+    // Edit Installment (Date & Amount)
+    function openEditInstallmentModal(orderId, paymentId) {
+      const o = state.orders.find(x => x.id === orderId);
+      const p = o?.payments?.find(x => x.id === paymentId);
+      if (!o || !p) return;
+
+      const otherPaymentsSum = o.payments
+        .filter(x => x.id !== paymentId)
+        .reduce((s, x) => s + x.amount, 0);
+      const maxAllowed = Math.max(1, o.totalBill - otherPaymentsSum);
+
+      activeEditInstallment = { orderId, paymentId, maxAllowed };
+      document.getElementById("editInstOrderMeta").textContent =
+        `${o.shopName} • Order Date: ${o.orderDate} (Bill: LKR ${o.totalBill.toLocaleString()})`;
+      document.getElementById("editInstDateInput").value = p.date;
+      document.getElementById("editInstAmountInput").value = String(p.amount);
+      document.getElementById("editInstMaxLabel").textContent = `LKR ${maxAllowed.toLocaleString()}`;
+      document.getElementById("editInstNoteInput").value = p.note || "";
+
+      const modal = document.getElementById("editInstallmentModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeEditInstallmentModal() {
+      const modal = document.getElementById("editInstallmentModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      activeEditInstallment = null;
+    }
+
+    function sanitizeEditInstAmount(el) {
+      if (!activeEditInstallment) return;
+      const digits = el.value.replace(/[^0-9]/g, "");
+      if (digits === "") {
+        el.value = "";
+        return;
+      }
+      let num = parseInt(digits, 10);
+      if (num > activeEditInstallment.maxAllowed) {
+        num = activeEditInstallment.maxAllowed;
+        showToast(`Max allowed is LKR ${activeEditInstallment.maxAllowed.toLocaleString()}`);
+      }
+      el.value = String(num);
+    }
+
+    function saveEditedInstallment() {
+      if (!activeEditInstallment) return;
+      const { orderId, paymentId, maxAllowed } = activeEditInstallment;
+      const o = state.orders.find(x => x.id === orderId);
+      const p = o?.payments?.find(x => x.id === paymentId);
+      if (!o || !p) return;
+
+      const rawAmt = parseInt(document.getElementById("editInstAmountInput").value.replace(/[^0-9]/g, ""), 10) || 0;
+      const nextAmt = Math.min(maxAllowed, Math.max(1, rawAmt));
+      const nextDate = formatIsoDate(document.getElementById("editInstDateInput").value || p.date);
+      const nextNote = document.getElementById("editInstNoteInput").value.trim() || "Payment";
+
+      p.amount = nextAmt;
+      p.date = nextDate;
+      p.note = nextNote;
+
+      saveState();
+      closeEditInstallmentModal();
+      renderShopsLedger();
+      renderOrders();
+      renderSummary();
+      showToast("Payment entry updated");
+    }
+
+    // Delete Installment
+    function openDeleteInstallmentModal(orderId, paymentId) {
+      const o = state.orders.find(x => x.id === orderId);
+      const p = o?.payments?.find(x => x.id === paymentId);
+      if (!o || !p) return;
+      pendingDeleteInstallment = { orderId, paymentId };
+      document.getElementById("deleteInstallmentText").textContent =
+        `Delete payment of LKR ${p.amount.toLocaleString()} dated ${p.date} (${p.note})? Order balance and status will update automatically.`;
+      const modal = document.getElementById("deleteInstallmentModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeDeleteInstallmentModal() {
+      const modal = document.getElementById("deleteInstallmentModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      pendingDeleteInstallment = null;
+    }
+
+    function confirmDeleteInstallment() {
+      if (!pendingDeleteInstallment) return;
+      const { orderId, paymentId } = pendingDeleteInstallment;
+      const o = state.orders.find(x => x.id === orderId);
+      if (o) {
+        o.payments = o.payments.filter(p => p.id !== paymentId);
+      }
+      saveState();
+      closeDeleteInstallmentModal();
+      renderShopsLedger();
+      renderOrders();
+      renderSummary();
+      showToast("Payment entry deleted");
+    }
+
+    // ==================== PDF EXPORTS (PER-SHOP, SHOP NAME SUMMARY, MONTHLY SUMMARY) ====================
+    async function downloadOrderPdf(orderId) {
+      const o = state.orders.find(x => x.id === orderId);
+      if (!o) return;
+      const bal = Math.max(0, o.totalBill - o.paid);
+      const generatedDateStr = todayIso();
+      const shortId = String(o.id).slice(-5);
+      const shopSlug = sanitizeFileSlug(o.shopName);
+      const fileName = `Order_${shopSlug}_${o.orderDate}_${shortId}.pdf`;
+
+      const lines = [
+        "SMART WALK - BABY SHOE WHOLESALE (COLOMBO)",
+        "DOCUMENT TYPE : SHOP ORDER INVOICE",
+        `SHOP NAME     : ${o.shopName}`,
+        `ORDER DATE    : ${o.orderDate}`,
+        `PDF GENERATED : ${generatedDateStr}`,
+        `STATUS        : ${o.status}`,
+        "============================================================",
+        "ITEMIZED ORDER DETAILS:",
+        ...o.items.map((it, idx) =>
+          `${idx + 1}. ${it.designName} (${it.color}) - ${it.pairs} pairs x LKR ${it.unitPrice} = LKR ${(it.pairs * it.unitPrice).toLocaleString()}`
+        ),
+        "============================================================",
+        `Total Pairs   : ${o.totalPairs}`,
+        `Total Bill    : LKR ${o.totalBill.toLocaleString()}`,
+        `Total Paid    : LKR ${o.paid.toLocaleString()}`,
+        `Balance Due   : LKR ${bal.toLocaleString()}`,
+        ...(o.payments && o.payments.length
+          ? [
+              "------------------------------------------------------------",
+              "PAYMENT HISTORY:",
+              ...o.payments.map((p, i) => `  ${i + 1}. [${p.date}] LKR ${p.amount.toLocaleString()} - ${p.note || "Payment"}`)
+            ]
+          : []),
+        "============================================================",
+        "Thank you for your business with Smart Walk!"
+      ];
+
+      const pdfBlob = buildBinaryPdfBlob(lines);
+      await savePdfSmartly({
+        subfolderName: o.shopName,
+        fileName,
+        pdfBlob,
+        allowInteractivePrompt: true
+      });
+    }
+
+    async function exportSingleShopSummaryPdf(shopId) {
+      const shop = state.shops.find(s => s.id === shopId);
+      if (!shop) return;
+      const m = computeShopMetrics(shop);
+      const genDate = todayIso();
+      const fileName = `Shop_Summary_${sanitizeFileSlug(shop.name)}_${genDate}.pdf`;
+
+      const lines = [
+        "SMART WALK - BABY SHOE WHOLESALE (COLOMBO)",
+        "DOCUMENT TYPE : SHOP LEDGER & PAYMENT HISTORY SUMMARY",
+        `SHOP NAME     : ${shop.name}`,
+        `WHATSAPP      : ${shop.phone || "N/A"}`,
+        `PDF GENERATED : ${genDate}`,
+        "============================================================",
+        "SHOP ACCOUNT TOTALS:",
+        `  Total Orders    : ${m.totalOrders} (${m.totalPairs} pairs)`,
+        `  Pending Orders  : ${m.pendingOrdersCount} (${m.pendingPairs} pending pairs)`,
+        `  Total Billed    : LKR ${m.totalBilled.toLocaleString()}`,
+        `  Total Collected : LKR ${m.totalPaid.toLocaleString()}`,
+        `  Pending Balance : LKR ${m.pendingBalance.toLocaleString()}`,
+        "============================================================",
+        "CHRONOLOGICAL PAYMENT HISTORY:",
+        ...(m.paymentHistory.length
+          ? m.paymentHistory.map((p, i) =>
+              `${i + 1}. [${p.date}] LKR ${p.amount.toLocaleString()} (${p.note}) - Order ${p.orderDate}`
+            )
+          : ["  No payments recorded yet."]),
+        "============================================================",
+        "ORDERS LIST:",
+        ...(m.orders.length
+          ? m.orders.map((o, i) => {
+              const bal = Math.max(0, o.totalBill - o.paid);
+              return `${i + 1}. [${o.orderDate}] ${o.totalPairs} pairs | Bill: LKR ${o.totalBill.toLocaleString()} | Paid: LKR ${o.paid.toLocaleString()} | Bal: LKR ${bal.toLocaleString()} (${o.status})`;
+            })
+          : ["  No active orders."])
+      ];
+
+      const pdfBlob = buildBinaryPdfBlob(lines);
+      await savePdfSmartly({
+        subfolderName: "Shop Name Summary",
+        fileName,
+        pdfBlob,
+        allowInteractivePrompt: true
+      });
+    }
+
+    async function exportAllShopsSummaryPdf() {
+      const genDate = todayIso();
+      const fileName = `Shop_Summary_All_Shops_${genDate}.pdf`;
+
+      let grandBilled = 0;
+      let grandPaid = 0;
+      let grandPending = 0;
+
+      const shopRows = state.shops.map((s, idx) => {
+        const m = computeShopMetrics(s);
+        grandBilled += m.totalBilled;
+        grandPaid += m.totalPaid;
+        grandPending += m.pendingBalance;
+        return `${idx + 1}. ${s.name} | Orders: ${m.totalOrders} (Pending: ${m.pendingOrdersCount}/${m.pendingPairs}p) | Billed: LKR ${m.totalBilled.toLocaleString()} | Paid: LKR ${m.totalPaid.toLocaleString()} | Bal: LKR ${m.pendingBalance.toLocaleString()}`;
+      });
+
+      const lines = [
+        "SMART WALK - BABY SHOE WHOLESALE (COLOMBO)",
+        "DOCUMENT TYPE : ALL SHOPS LEDGER SUMMARY",
+        `PDF GENERATED : ${genDate}`,
+        "============================================================",
+        "OVERALL PORTFOLIO TOTALS:",
+        `  Total Shops     : ${state.shops.length}`,
+        `  Total Billed    : LKR ${grandBilled.toLocaleString()}`,
+        `  Total Collected : LKR ${grandPaid.toLocaleString()}`,
+        `  Pending Balance : LKR ${grandPending.toLocaleString()}`,
+        "============================================================",
+        "SHOP-BY-SHOP BREAKDOWN:",
+        ...shopRows
+      ];
+
+      const pdfBlob = buildBinaryPdfBlob(lines);
+      await savePdfSmartly({
+        subfolderName: "Shop Name Summary",
+        fileName,
+        pdfBlob,
+        allowInteractivePrompt: true
+      });
+    }
+
+    // ==================== TAB 4: SUMMARY, AUTO-ARCHIVE & SHOP DIRECTORY ====================
+    function populateArchiveMonths() {
+      const sel = document.getElementById("archiveMonthSelect");
+      const prevVal = sel.value;
+      const cur = currentMonthKey();
+      const keys = new Set([
+        cur,
+        ...state.orders.map(o => monthKeyFromOrder(o)),
+        ...state.doneArchives.map(a => a.monthKey)
+      ]);
+      const sorted = [...keys].sort().reverse();
+      sel.innerHTML = sorted.map(k => `<option value="${k}">${monthLabel(k)}</option>`).join("");
+      if (prevVal && sorted.includes(prevVal)) {
+        sel.value = prevVal;
+      }
+    }
+
+    function renderSummary() {
+      const sel = document.getElementById("archiveMonthSelect");
+      const targetKey = sel.value || currentMonthKey();
+      const list = state.orders.filter(o => monthKeyFromOrder(o) === targetKey && o.status !== "Cancel");
+      const archivedForMonth = state.doneArchives.filter(a => a.monthKey === targetKey);
+
+      const activeOrders = list.length;
+      const activePairs = list.reduce((a, b) => a + b.totalPairs, 0);
+      const activeBill = list.reduce((a, b) => a + b.totalBill, 0);
+      const activePaid = list.reduce((a, b) => a + b.paid, 0);
+      const activeBal = Math.max(0, activeBill - activePaid);
+
+      const archOrders = archivedForMonth.reduce((a, b) => a + b.totalOrders, 0);
+      const archPairs = archivedForMonth.reduce((a, b) => a + b.totalPairs, 0);
+      const archBill = archivedForMonth.reduce((a, b) => a + b.totalBill, 0);
+      const archPaid = archivedForMonth.reduce((a, b) => a + b.totalPaid, 0);
+      const archBal = Math.max(0, archBill - archPaid);
+
+      document.getElementById("stBill").textContent = `LKR ${(activeBill + archBill).toLocaleString()}`;
+      document.getElementById("stPaid").textContent = `LKR ${(activePaid + archPaid).toLocaleString()}`;
+      document.getElementById("stBalance").textContent = `LKR ${(activeBal + archBal).toLocaleString()}`;
+      document.getElementById("stPairsOrders").textContent = `${(activePairs + archPairs).toLocaleString()} / ${(activeOrders + archOrders).toLocaleString()}`;
+
+      renderPastDoneArchives();
+      renderSummaryShopBreakdown();
+    }
+
+    function getProcessedMonths() {
+      try {
+        const raw = localStorage.getItem(ARCHIVED_MONTHS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function markMonthProcessed(mKey) {
+      const processed = new Set(getProcessedMonths());
+      processed.add(mKey);
+      try {
+        localStorage.setItem(ARCHIVED_MONTHS_KEY, JSON.stringify([...processed]));
+      } catch (e) {}
+    }
+
+    function buildDoneArchivePdfBlob(record) {
+      const totalBal = Math.max(0, record.totalBill - record.totalPaid);
+      const generatedDate = formatIsoDate(record.archivedAt);
+      const lines = [
+        "SMART WALK - BABY SHOE WHOLESALE (COLOMBO)",
+        `DOCUMENT TYPE : MONTHLY SUMMARY & DONE ARCHIVE (${record.label.toUpperCase()})`,
+        `TARGET MONTH  : ${record.label}`,
+        `SAVED ON      : ${generatedDate}`,
+        "============================================================",
+        "SUMMARY TOTALS:",
+        `  Done Orders : ${record.totalOrders}`,
+        `  Total Pairs : ${record.totalPairs}`,
+        `  Total Bill  : LKR ${record.totalBill.toLocaleString()}`,
+        `  Total Paid  : LKR ${record.totalPaid.toLocaleString()}`,
+        `  Balance Due : LKR ${totalBal.toLocaleString()}`,
+        "============================================================",
+        "ARCHIVED COMPLETED (DONE) ORDERS:",
+        ...record.orders.map((o, idx) => {
+          const itemsStr = o.items.map(it => `${it.designName}(${it.color})x${it.pairs}`).join(", ");
+          return `${idx + 1}. [${o.orderDate}] ${o.shopName} | ${itemsStr} | Bill: LKR ${o.totalBill.toLocaleString()} | Paid: LKR ${o.paid.toLocaleString()}`;
+        }),
+        "============================================================",
+        "Archived automatically by Smart Walk"
+      ];
+      return buildBinaryPdfBlob(lines);
+    }
+
+    async function executeDoneOrdersArchive(targetMonthKey, savePdfNow, allowInteractivePrompt) {
+      const doneOrders = state.orders.filter(
+        o => monthKeyFromOrder(o) === targetMonthKey && o.status === "Done"
+      );
+      if (!doneOrders.length) return null;
+
+      const now = Date.now();
+      const label = monthLabel(targetMonthKey);
+      const safeLabel = label.replace(/\s+/g, "_");
+      const genDate = formatIsoDate(now);
+      const fileName = `Monthly_Summary_${safeLabel}_Saved_${genDate}.pdf`;
+
+      const record = {
+        id: "arch_" + targetMonthKey + "_" + now,
+        monthKey: targetMonthKey,
+        label,
+        fileName,
+        archivedAt: now,
+        totalOrders: doneOrders.length,
+        totalPairs: doneOrders.reduce((a, b) => a + b.totalPairs, 0),
+        totalBill: doneOrders.reduce((a, b) => a + b.totalBill, 0),
+        totalPaid: doneOrders.reduce((a, b) => a + b.paid, 0),
+        orders: cloneObj(doneOrders)
+      };
+
+      state.doneArchives.unshift(record);
+
+      // Clear ONLY archived 'Done' orders; keep 'Pending' and 'On the Way' untouched
+      const doneIds = new Set(doneOrders.map(o => o.id));
+      state.orders = state.orders.filter(o => !doneIds.has(o.id));
+      if (lastSavedOrderId && doneIds.has(lastSavedOrderId)) {
+        lastSavedOrderId = null;
+        document.getElementById("lastSavedOrderBanner")?.classList.add("hidden");
+      }
+
+      saveState();
+
+      if (savePdfNow) {
+        const pdfBlob = buildDoneArchivePdfBlob(record);
+        await savePdfSmartly({
+          subfolderName: "Monthly Summary",
+          fileName: record.fileName,
+          pdfBlob,
+          allowInteractivePrompt
+        });
+      }
+
+      return record;
+    }
+
+    async function runMonthEndAutoArchive() {
+      const curMKey = currentMonthKey();
+      const processed = new Set(getProcessedMonths());
+
+      const pastMonths = [...new Set(state.orders.map(o => monthKeyFromOrder(o)))]
+        .filter(k => k < curMKey && !processed.has(k))
+        .sort();
+
+      if (!pastMonths.length) return;
+
+      let lastCreatedRecord = null;
+      let totalArchivedCount = 0;
+
+      for (const mKey of pastMonths) {
+        const rec = await executeDoneOrdersArchive(mKey, true, false);
+        markMonthProcessed(mKey);
+        if (rec) {
+          lastCreatedRecord = rec;
+          totalArchivedCount += rec.totalOrders;
+        }
+      }
+
+      if (lastCreatedRecord) {
+        const banner = document.getElementById("autoArchiveBanner");
+        const txt = document.getElementById("autoArchiveBannerText");
+        const btn = document.getElementById("autoArchiveRedownloadBtn");
+        if (banner && txt && btn) {
+          txt.textContent = `${totalArchivedCount} Done order(s) from ${lastCreatedRecord.label} saved to Monthly Summary PDF & cleared.`;
+          btn.onclick = () => downloadPastDoneArchive(lastCreatedRecord.id);
+          banner.classList.remove("hidden");
+        }
+        renderOrders();
+        renderShopsLedger();
+        populateArchiveMonths();
+        renderSummary();
+      }
+    }
+
+    function dismissAutoArchiveBanner() {
+      document.getElementById("autoArchiveBanner")?.classList.add("hidden");
+    }
+
+    async function downloadPastDoneArchive(archiveId) {
+      const rec = state.doneArchives.find(a => a.id === archiveId);
+      if (!rec) return;
+      const pdfBlob = buildDoneArchivePdfBlob(rec);
+      await savePdfSmartly({
+        subfolderName: "Monthly Summary",
+        fileName: rec.fileName,
+        pdfBlob,
+        allowInteractivePrompt: true
+      });
+    }
+
+    function renderPastDoneArchives() {
+      const wrap = document.getElementById("pastDoneArchivesList");
+      if (!wrap) return;
+      if (!state.doneArchives.length) {
+        wrap.innerHTML = `<div class="text-xs text-slate-400 font-medium">No archived Done order PDFs yet.</div>`;
+        return;
+      }
+      wrap.innerHTML = state.doneArchives.map(a => `
+        <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-slate-900 truncate">${esc(a.label)} -- ${a.totalOrders} Done orders</div>
+            <div class="text-[11px] font-semibold text-slate-500">${a.totalPairs} pairs • LKR ${a.totalBill.toLocaleString()}</div>
+          </div>
+          <button type="button" onclick="downloadPastDoneArchive('${a.id}')"
+            class="px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs shrink-0 active:scale-95 transition">
+            PDF ↓
+          </button>
+        </div>
+      `).join("");
+    }
+
+    function openManualArchiveModal() {
+      const sel = document.getElementById("archiveMonthSelect");
+      const targetKey = sel.value || currentMonthKey();
+      const doneCount = state.orders.filter(
+        o => monthKeyFromOrder(o) === targetKey && o.status === "Done"
+      ).length;
+
+      if (doneCount === 0) {
+        showToast(`No Done orders in ${monthLabel(targetKey)}`);
+        return;
+      }
+
+      document.getElementById("manualArchiveSummary").textContent =
+        `Export ${doneCount} 'Done' order(s) for ${monthLabel(targetKey)} into 'Monthly Summary' PDF and remove them from active orders? Pending & On the Way orders stay intact.`;
+      const modal = document.getElementById("manualArchiveModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeManualArchiveModal() {
+      const modal = document.getElementById("manualArchiveModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    async function confirmManualArchiveDone() {
+      const sel = document.getElementById("archiveMonthSelect");
+      const targetKey = sel.value || currentMonthKey();
+      closeManualArchiveModal();
+      const rec = await executeDoneOrdersArchive(targetKey, true, true);
+      if (rec) {
+        renderOrders();
+        renderShopsLedger();
+        populateArchiveMonths();
+        renderSummary();
+        showToast(`${rec.totalOrders} Done orders archived & cleared`);
+      }
+    }
+
+    async function downloadMonthlyPdf() {
+      const sel = document.getElementById("archiveMonthSelect");
+      const targetKey = sel.value || currentMonthKey();
+      const label = monthLabel(targetKey);
+      const generatedDateStr = todayIso();
+      const list = state.orders.filter(o => monthKeyFromOrder(o) === targetKey && o.status !== "Cancel");
+      const archivedForMonth = state.doneArchives.filter(a => a.monthKey === targetKey);
+
+      const activeOrders = list.length;
+      const activePairs = list.reduce((a, b) => a + b.totalPairs, 0);
+      const activeBill = list.reduce((a, b) => a + b.totalBill, 0);
+      const activePaid = list.reduce((a, b) => a + b.paid, 0);
+
+      const archOrders = archivedForMonth.reduce((a, b) => a + b.totalOrders, 0);
+      const archPairs = archivedForMonth.reduce((a, b) => a + b.totalPairs, 0);
+      const archBill = archivedForMonth.reduce((a, b) => a + b.totalBill, 0);
+      const archPaid = archivedForMonth.reduce((a, b) => a + b.totalPaid, 0);
+
+      const totalOrders = activeOrders + archOrders;
+      const totalPairs = activePairs + archPairs;
+      const totalBill = activeBill + archBill;
+      const totalPaid = activePaid + archPaid;
+      const totalBal = Math.max(0, totalBill - totalPaid);
+
+      const fileName = `Monthly_Summary_${label.replace(/\s+/g, "_")}_Saved_${generatedDateStr}.pdf`;
+      const lines = [
+        "SMART WALK - BABY SHOE WHOLESALE (COLOMBO)",
+        `DOCUMENT TYPE : MONTHLY SUMMARY REPORT (${label.toUpperCase()})`,
+        `REPORT MONTH  : ${label}`,
+        `PDF GENERATED : ${generatedDateStr}`,
+        "============================================================",
+        "MONTHLY FINANCIAL SUMMARY:",
+        `  Total Orders  : ${totalOrders}`,
+        `  Total Pairs   : ${totalPairs}`,
+        `  Total Revenue : LKR ${totalBill.toLocaleString()}`,
+        `  Collected     : LKR ${totalPaid.toLocaleString()}`,
+        `  Pending Bal   : LKR ${totalBal.toLocaleString()}`,
+        "============================================================",
+        "ACTIVE ORDERS IN MONTH:",
+        ...(list.length
+          ? list.map((o, idx) => {
+              const bal = Math.max(0, o.totalBill - o.paid);
+              return `${idx + 1}. [${o.orderDate}] ${o.shopName} | ${o.totalPairs} pairs | Bill: LKR ${o.totalBill.toLocaleString()} | Paid: LKR ${o.paid.toLocaleString()} | Bal: LKR ${bal.toLocaleString()} (${o.status})`;
+            })
+          : ["  No active orders in this month."]),
+        ...(archivedForMonth.length
+          ? [
+              "------------------------------------------------------------",
+              "ARCHIVED DONE ORDERS IN MONTH:",
+              ...archivedForMonth.flatMap(a =>
+                a.orders.map(o =>
+                  `* [${o.orderDate}] ${o.shopName} | ${o.totalPairs} pairs | Bill: LKR ${o.totalBill.toLocaleString()} | Paid: LKR ${o.paid.toLocaleString()} (Archived Done)`
+                )
+              )
+            ]
+          : [])
+      ];
+
+      const pdfBlob = buildBinaryPdfBlob(lines);
+      await savePdfSmartly({
+        subfolderName: "Monthly Summary",
+        fileName,
+        pdfBlob,
+        allowInteractivePrompt: true
+      });
+    }
+
+    // ==================== SHOP DIRECTORY & WHATSAPP MANAGER ====================
+    function renderShopManager() {
+      const wrap = document.getElementById("shopManagerList");
+      if (!wrap) return;
+
+      wrap.innerHTML = state.shops.map(s => `
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Shop Name</label>
+              <input type="text" id="mgr-name-${s.id}" value="${esc(s.name)}" placeholder="Shop Name"
+                class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2 text-xs font-extrabold text-slate-900 bg-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">WhatsApp Number</label>
+              <input type="tel" id="mgr-phone-${s.id}" value="${esc(s.phone || "")}" inputmode="numeric" pattern="[0-9]*"
+                placeholder="e.g. 94771234567"
+                oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                class="w-full rounded-xl border-2 border-slate-200 focus:border-teal-700 focus:outline-none px-3 py-2 text-xs font-extrabold text-slate-900 bg-white" />
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-1.5">
+            <button type="button" onclick="openDeleteShopModal('${s.id}')"
+              class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold active:scale-95 transition">
+              Delete
+            </button>
+            <button type="button" onclick="saveShopFromManager('${s.id}')"
+              class="px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold active:scale-95 transition">
+              Save
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function saveShopFromManager(shopId) {
+      const shop = state.shops.find(s => s.id === shopId);
+      if (!shop) return;
+
+      const nameEl = document.getElementById(`mgr-name-${shopId}`);
+      const phoneEl = document.getElementById(`mgr-phone-${shopId}`);
+      const nextName = nameEl ? nameEl.value.trim() : "";
+      const nextPhone = phoneEl ? phoneEl.value.replace(/[^0-9]/g, "") : "";
+
+      if (!nextName) {
+        showToast("Enter shop name");
+        nameEl?.focus();
+        return;
+      }
+
+      const oldName = shop.name;
+      shop.name = nextName;
+      shop.phone = nextPhone;
+
+      state.orders.forEach(o => {
+        if (o.shopId === shopId || o.shopName === oldName) {
+          o.shopName = nextName;
+        }
+      });
+
+      saveState();
+      renderCarousels();
+      renderOrders();
+      renderShopsLedger();
+      renderShopManager();
+      showToast("Shop details saved");
+    }
+
+    function openDeleteShopModal(shopId) {
+      if (state.shops.length <= 1) {
+        showToast("Keep at least 1 shop");
+        return;
+      }
+      const shop = state.shops.find(s => s.id === shopId);
+      if (!shop) return;
+      pendingDeleteShopId = shopId;
+      document.getElementById("deleteShopSummary").textContent =
+        `Delete "${shop.name}" from your shop directory? Existing orders will remain in history.`;
+      const modal = document.getElementById("deleteShopModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeDeleteShopModal() {
+      const modal = document.getElementById("deleteShopModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      pendingDeleteShopId = null;
+    }
+
+    function confirmDeleteShop() {
+      if (!pendingDeleteShopId) return;
+      state.shops = state.shops.filter(s => s.id !== pendingDeleteShopId);
+      if (selectedShopId === pendingDeleteShopId) {
+        selectedShopId = state.shops[0].id;
+      }
+      if (activeShopLedgerId === pendingDeleteShopId) {
+        activeShopLedgerId = null;
+      }
+      saveState();
+      renderCarousels();
+      renderShopsLedger();
+      renderShopManager();
+      closeDeleteShopModal();
+      showToast("Shop deleted");
+    }
+
+    // ==================== ZERO-DEPENDENCY BINARY PDF 1.4 GENERATOR ====================
+    function buildBinaryPdfBlob(lines) {
+      const escPdf = s =>
+        String(s)
+          .replace(/[^\x20-\x7E]/g, "-")
+          .replace(/\\/g, "\\\\")
+          .replace(/\(/g, "\\(")
+          .replace(/\)/g, "\\)");
+
+      const linesPerPage = 48;
+      const pagesLines = [];
+      for (let i = 0; i < lines.length; i += linesPerPage) {
+        pagesLines.push(lines.slice(i, i + linesPerPage));
+      }
+      if (!pagesLines.length) pagesLines.push(["Smart Walk"]);
+
+      const objects = [];
+      objects.push("1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj");
+
+      const pageObjIds = [];
+      let nextObjId = 4;
+      const pageAndContentObjs = [];
+
+      pagesLines.forEach(chunk => {
+        const pageId = nextObjId++;
+        const contentId = nextObjId++;
+        pageObjIds.push(pageId);
+
+        const ops = ["BT", "/F1 9.5 Tf", "32 802 Td", "15 TL"];
+        chunk.forEach((line, idx) => {
+          if (idx === 0) {
+            ops.push(`(${escPdf(line)}) Tj`);
+          } else {
+            ops.push(`T* (${escPdf(line)}) Tj`);
+          }
+        });
+        ops.push("ET");
+        const stream = ops.join("\n");
+
+        pageAndContentObjs.push(
+          `${pageId} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${contentId} 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj`
+        );
+        pageAndContentObjs.push(
+          `${contentId} 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj`
+        );
+      });
+
+      objects.push(`2 0 obj << /Type /Pages /Kids [${pageObjIds.map(id => `${id} 0 R`).join(" ")}] /Count ${pageObjIds.length} >> endobj`);
+      objects.push("3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj");
+      objects.push(...pageAndContentObjs);
+
+      let pdf = "%PDF-1.4\n";
+      const offsets = [0];
+      objects.forEach(obj => {
+        offsets.push(pdf.length);
+        pdf += obj + "\n";
+      });
+
+      const xrefStart = pdf.length;
+      pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+      for (let i = 1; i <= objects.length; i++) {
+        pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+      }
+      pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+      return new Blob([pdf], { type: "application/pdf" });
+    }
+
+    // ==================== NAVIGATION & ESCAPING ====================
+    function switchTab(tab) {
+      ["order", "orders", "shops", "summary"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+      });
+      document.querySelectorAll(".nav-btn").forEach(b => {
+        const active = b.dataset.tab === tab;
+        b.classList.toggle("text-teal-700", active);
+        b.classList.toggle("border-teal-700", active);
+        b.classList.toggle("text-slate-500", !active);
+        b.classList.toggle("border-transparent", !active);
+      });
+      if (tab === "orders") renderOrders();
+      if (tab === "shops") renderShopsLedger();
+      if (tab === "summary") {
+        populateArchiveMonths();
+        renderSummary();
+        renderShopManager();
+      }
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function escJs(s) {
+      return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
+
+    // ==================== FIREBASE LOGIN + CLOUD BACKUP ====================
+    // 1) Firebase console la project create pannunga. 2) Project settings > Web app > config ah keezha paste pannunga.
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAsXOdNZa-jwOgW4glamszTosYdduMt7Oc",
+      authDomain: "smartwalk-6809.firebaseapp.com",
+      projectId: "smartwalk-6809",
+      storageBucket: "smartwalk-6809.firebasestorage.app",
+      messagingSenderId: "231030876105",
+      appId: "1:231030876105:web:dfbc3a970784f25eef6a18"
+    };
+
+    let fbAuth = null, fbDb = null, fbUser = null, backupTimer = null, backupBusy = false;
+
+    function fbConfigured() {
+      return FIREBASE_CONFIG.apiKey && !String(FIREBASE_CONFIG.apiKey).startsWith("PASTE");
+    }
+
+    function setCloudPill(text, tone) {
+      const p = document.getElementById("cloudPill");
+      if (!p) return;
+      p.textContent = text;
+      const tones = {
+        ok: "border-emerald-200 bg-emerald-50 text-emerald-700",
+        busy: "border-amber-200 bg-amber-50 text-amber-700",
+        err: "border-red-200 bg-red-50 text-red-700",
+        idle: "border-slate-200 bg-white text-slate-600"
+      };
+      p.className = "text-[10px] font-extrabold px-2.5 py-1 rounded-full border transition active:scale-95 " + (tones[tone] || tones.idle);
+    }
+
+    function fbErrText(e) {
+      const c = (e && e.code) || "";
+      if (c.includes("invalid-email")) return "That email address is not valid.";
+      if (c.includes("weak-password")) return "Password must be at least 6 characters.";
+      if (c.includes("email-already-in-use")) return "An account already exists for this email. Please sign in.";
+      if (c.includes("user-not-found") || c.includes("wrong-password") || c.includes("invalid-credential")) return "Incorrect email or password.";
+      if (c.includes("too-many-requests")) return "Too many attempts. Please try again later.";
+      if (c.includes("popup-closed") || c.includes("cancelled-popup")) return "Google sign-in was cancelled.";
+      if (c.includes("popup-blocked")) return "The Google pop-up was blocked. Allow pop-ups for this site, then try again.";
+      if (c.includes("web-storage-unsupported") || c.includes("operation-not-supported")) return "Google sign-in does not work in this browser. Please use email and password.";
+      if (c.includes("unauthorized-domain")) return "This website is not authorized in Firebase.";
+      if (c.includes("network")) return "No internet connection. Please try again.";
+      return "Something went wrong" + (c ? " (" + c + ")" : "") + ".";
+    }
+
+    function setLoginBusy(on) {
+      ["loginBtn", "googleBtn"].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) { b.disabled = on; b.style.opacity = on ? "0.6" : "1"; }
+      });
+    }
+
+    function togglePass() {
+      const i = document.getElementById("loginPass");
+      const b = document.getElementById("passToggle");
+      const show = i.type === "password";
+      i.type = show ? "text" : "password";
+      b.textContent = show ? "Hide" : "Show";
+      b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    }
+
+    async function doLogin() {
+      const em = document.getElementById("loginEmail").value.trim();
+      const pw = document.getElementById("loginPass").value;
+      const err = document.getElementById("loginErr");
+      err.textContent = "";
+      if (!em || !pw) { err.textContent = "Please enter your email and password."; return; }
+      setLoginBusy(true);
+      try { await fbAuth.signInWithEmailAndPassword(em, pw); } catch (e) { err.textContent = fbErrText(e); }
+      setLoginBusy(false);
+    }
+
+    async function doSignup() {
+      const em = document.getElementById("loginEmail").value.trim();
+      const pw = document.getElementById("loginPass").value;
+      const err = document.getElementById("loginErr");
+      err.textContent = "";
+      if (!em || !pw) { err.textContent = "Enter an email and a password (6+ characters) to create your account."; return; }
+      setLoginBusy(true);
+      try { await fbAuth.createUserWithEmailAndPassword(em, pw); } catch (e) { err.textContent = fbErrText(e); }
+      setLoginBusy(false);
+    }
+
+    const GOOGLE_CLIENT_ID = "231030876105-uegm708iromat7tgk5c43sgfsp4cnorm.apps.googleusercontent.com";
+    let gisTries = 0;
+
+    function initGoogleSignIn() {
+      const wrap = document.getElementById("googleBtnWrap");
+      if (!wrap) return;
+      if (!(window.google && google.accounts && google.accounts.id)) {
+        if (gisTries++ < 30) setTimeout(initGoogleSignIn, 500);
+        else wrap.innerHTML = '<p class="text-xs font-semibold text-slate-500">Google sign-in could not load. Please use email and password.</p>';
+        return;
+      }
+      google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: onGoogleCredential,
+        auto_select: false,
+        cancel_on_tap_outside: true
+      });
+      wrap.innerHTML = "";
+      google.accounts.id.renderButton(wrap, {
+        type: "standard",
+        theme: "outline",
+        size: "large",
+        text: "continue_with",
+        shape: "rectangular",
+        logo_alignment: "left",
+        width: 300
+      });
+    }
+
+    async function onGoogleCredential(resp) {
+      const err = document.getElementById("loginErr");
+      err.textContent = "";
+      if (!resp || !resp.credential) { err.textContent = "Google sign-in was cancelled."; return; }
+      setLoginBusy(true);
+      try {
+        const cred = firebase.auth.GoogleAuthProvider.credential(resp.credential);
+        await fbAuth.signInWithCredential(cred);
+      } catch (e) {
+        err.textContent = fbErrText(e);
+      }
+      setLoginBusy(false);
+    }
+
+    async function doReset() {
+      const em = document.getElementById("loginEmail").value.trim();
+      const err = document.getElementById("loginErr");
+      err.textContent = "";
+      if (!em) { err.textContent = "Type your email first, then tap Forgot password."; return; }
+      try {
+        await fbAuth.sendPasswordResetEmail(em);
+        showToast("Password reset email sent");
+      } catch (e) { err.textContent = fbErrText(e); }
+    }
+
+    async function doLogout() {
+      if (!fbAuth) return;
+      try { await pushBackup(); } catch (e) {}
+      await fbAuth.signOut();
+    }
+
+    function scheduleCloudBackup() {
+      try { localStorage.setItem("smart_walk_pending", "1"); } catch (e) {}
+      if (!fbUser) return;
+      if (!navigator.onLine) { setCloudPill("☁ Offline", "idle"); return; }
+      setCloudPill("☁ ...", "busy");
+      clearTimeout(backupTimer);
+      backupTimer = setTimeout(() => { pushBackup().catch(() => {}); }, 2000);
+    }
+
+    async function pushBackup() {
+      if (!fbUser || !fbDb) return;
+      if (!navigator.onLine) { setCloudPill("☁ Offline", "idle"); return; }
+      if (backupBusy) {
+        clearTimeout(backupTimer);
+        backupTimer = setTimeout(() => { pushBackup().catch(() => {}); }, 3000);
+        return;
+      }
+      backupBusy = true;
+      try {
+        const ts = Number(localStorage.getItem("smart_walk_updated") || Date.now());
+        const write = fbDb.collection("smartWalkBackups").doc(fbUser.uid).set({
+          data: JSON.stringify(state),
+          updatedAt: ts,
+          email: fbUser.email || ""
+        });
+        await Promise.race([
+          write,
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))
+        ]);
+        localStorage.removeItem("smart_walk_pending");
+        setCloudPill("☁ Saved", "ok");
+      } catch (e) {
+        setCloudPill("☁ Retry", "err");
+        throw e;
+      } finally {
+        backupBusy = false;
+      }
+    }
+
+    function backupNow() {
+      if (!fbConfigured()) { showToast("Firebase is not set up"); return; }
+      if (!fbUser) { showToast("Please sign in first"); return; }
+      if (!navigator.onLine) { showToast("You are offline. Backup will run when internet is back."); return; }
+      setCloudPill("☁ ...", "busy");
+      pushBackup().then(() => showToast("Backup saved")).catch(() => showToast("Backup failed"));
+    }
+
+    async function syncAfterLogin() {
+      if (!navigator.onLine) { setCloudPill("☁ Offline", "idle"); return; }
+      setCloudPill("☁ Sync...", "busy");
+      try {
+        const lastUid = localStorage.getItem("smart_walk_uid");
+        const ref = fbDb.collection("smartWalkBackups").doc(fbUser.uid);
+        const snap = await ref.get();
+
+        // A different Google account signed in on this phone: use that account's own data
+        if (lastUid && lastUid !== fbUser.uid) {
+          localStorage.setItem("smart_walk_uid", fbUser.uid);
+          localStorage.removeItem("smart_walk_pending");
+          if (snap.exists && snap.data().data) {
+            localStorage.setItem(STORAGE_KEY, snap.data().data);
+            localStorage.setItem("smart_walk_updated", String(snap.data().updatedAt || Date.now()));
+          } else {
+            localStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem("smart_walk_updated");
+          }
+          location.reload();
+          return;
+        }
+        localStorage.setItem("smart_walk_uid", fbUser.uid);
+
+        const localTs = Number(localStorage.getItem("smart_walk_updated") || 0);
+        if (snap.exists) {
+          const cloud = snap.data();
+          if (Number(cloud.updatedAt || 0) > localTs && cloud.data) {
+            localStorage.setItem(STORAGE_KEY, cloud.data);
+            localStorage.setItem("smart_walk_updated", String(cloud.updatedAt));
+            localStorage.removeItem("smart_walk_pending");
+            location.reload();
+            return;
+          }
+        }
+        await pushBackup();
+      } catch (e) {
+        setCloudPill("☁ Retry", "err");
+      }
+    }
+
+    window.addEventListener("online", () => {
+      if (!fbUser) return;
+      if (localStorage.getItem("smart_walk_pending")) {
+        setCloudPill("☁ ...", "busy");
+        pushBackup().catch(() => {});
+      } else {
+        setCloudPill("☁ Saved", "ok");
+      }
+    });
+    window.addEventListener("offline", () => {
+      if (fbUser) setCloudPill("☁ Offline", "idle");
+    });
+
+    function showLoginCard(msg) {
+      const overlay = document.getElementById("loginOverlay");
+      overlay.classList.remove("hidden");
+      document.getElementById("loginSplash").classList.add("hidden");
+      document.getElementById("loginCard").classList.remove("hidden");
+      if (msg) document.getElementById("loginErr").textContent = msg;
+    }
+
+    function openOfflineIfKnownPhone() {
+      if (!navigator.onLine && localStorage.getItem("smart_walk_uid")) {
+        document.getElementById("loginOverlay").classList.add("hidden");
+        setCloudPill("☁ Offline", "idle");
+        return true;
+      }
+      return false;
+    }
+
+    function initFirebase() {
+      if (!fbConfigured()) {
+        setCloudPill("☁ Setup", "idle");
+        showLoginCard("Firebase is not set up yet.");
+        return;
+      }
+      if (typeof firebase === "undefined") {
+        if (!openOfflineIfKnownPhone()) {
+          showLoginCard("Connect to the internet to sign in the first time.");
+        }
+        return;
+      }
+      try {
+        firebase.initializeApp(FIREBASE_CONFIG);
+        fbAuth = firebase.auth();
+        fbDb = firebase.firestore();
+        initGoogleSignIn();
+
+        let authResolved = false;
+        // If Firebase is slow to answer, decide after 5 seconds
+        setTimeout(() => {
+          if (authResolved) return;
+          if (!openOfflineIfKnownPhone()) showLoginCard();
+        }, 5000);
+
+        fbAuth.onAuthStateChanged(user => {
+          authResolved = true;
+          fbUser = user || null;
+          const overlay = document.getElementById("loginOverlay");
+          const out = document.getElementById("logoutBtn");
+          if (fbUser) {
+            overlay.classList.add("hidden");
+            out.classList.remove("hidden");
+            syncAfterLogin();
+          } else if (!openOfflineIfKnownPhone()) {
+            out.classList.add("hidden");
+            setCloudPill("☁ --", "idle");
+            showLoginCard();
+          }
+        });
+      } catch (e) {
+        setCloudPill("☁ Error", "err");
+        showLoginCard("Could not start sign-in. Please try again.");
+      }
+    }
+
+    // ==================== INITIALIZATION ====================
+    window.addEventListener("load", async () => {
+      setupInlinePwa();
+      initFirebase();
+      document.getElementById("monthBadge").textContent = monthLabel(currentMonthKey());
+      document.getElementById("orderDateInput").value = todayIso();
+      await initFolderHandle();
+      await runMonthEndAutoArchive();
+      renderCarousels();
+      renderDraft();
+      renderOrders();
+      renderShopsLedger();
+      populateArchiveMonths();
+      renderSummary();
+      renderShopManager();
+    });
+  </script>
+</body>
+</html>
